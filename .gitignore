@@ -1,0 +1,10 @@
+config/*.json
+!config/_default.json
+!config/_global.json
+*.log
+__pycache__/
+*.pyc
+/old_file/
+/ui/node_modules/
+/.workbuddy/
+/FakeGenshin/

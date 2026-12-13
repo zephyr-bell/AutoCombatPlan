@@ -1,0 +1,992 @@
+/* 面板样式：照旧面板的取向——高密度、层次靠背景与描边，不用阴影。
+   深色在 :root，浅色在 html[data-theme="light"]，切换只换变量。
+   结构随 pages/ 下的页面走，选择器只做收口，不改组件。 */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #171b23;
+  --panel: #1e222c;
+  --panel2: #262b36;
+  --raise: #303643;
+
+  --line: #2c323d;
+  --line2: #454d5c;
+  --line3: #5b6473;
+
+  --text: #e8ebf1;
+  --text2: #c4ccd8;
+  --muted: #98a2b1;
+
+  --accent: #4c8dff;
+  --accent-2: #6ea4ff;
+  --accent-soft: rgba(76, 141, 255, .13);
+  --ring: rgba(76, 141, 255, .38);
+  --on-accent: #fff;
+
+  --ok: #45b57f;
+  --ok-soft: rgba(69, 181, 127, .16);
+  --ok-line: rgba(69, 181, 127, .45);
+  --err: #e2645e;
+  --err-soft: rgba(226, 100, 94, .14);
+  --err-line: rgba(226, 100, 94, .55);
+  --warn: #d8a44b;
+  --warn-soft: rgba(216, 164, 75, .16);
+  --warn-line: rgba(216, 164, 75, .50);
+
+  /* 祝圣表的国家交替底：只差明度、不借色相——绿/红/黄留给状态语义 */
+  --ctry0: rgba(76, 141, 255, .06);
+  --ctry1: rgba(76, 141, 255, .13);
+
+  /* 带候选的框右侧那个常显箭头；色跟 muted 走，两套主题各画一张 */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%2398a2b1'/%3E%3C/svg%3E");
+
+  /* 左栏宽度；顶栏与左列标题块同高，横线才能接得上 */
+  --side-w: 132px;
+  --row-h: 46px;
+
+  --r-ctl: 6px;
+  --r-box: 10px;
+  --t: .12s ease;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #eef1f6;
+  --panel: #f7f9fc;
+  --panel2: #ffffff;
+  --raise: #ffffff;
+
+  --line: #e1e6ee;
+  --line2: #c8d1df;
+  --line3: #a3b0c4;
+
+  --text: #1b2029;
+  --text2: #3d4653;
+  --muted: #6b7686;
+
+  --accent: #2f6fdd;
+  --accent-2: #1f5ecd;
+  --accent-soft: rgba(47, 111, 221, .10);
+  --ring: rgba(47, 111, 221, .35);
+
+  --ok: #2f8f5f;
+  --ok-soft: rgba(47, 143, 95, .13);
+  --ok-line: rgba(47, 143, 95, .42);
+  --err: #c8473f;
+  --err-soft: rgba(200, 71, 63, .13);
+  --err-line: rgba(200, 71, 63, .50);
+  --warn: #a8741a;
+  --warn-soft: rgba(168, 116, 26, .13);
+  --warn-line: rgba(168, 116, 26, .45);
+
+  --ctry0: rgba(47, 111, 221, .07);
+  --ctry1: rgba(47, 111, 221, .16);
+
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%236b7686'/%3E%3C/svg%3E");
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; overflow: hidden; }
+
+/* 面板是压在游戏上的遮罩，窗口底色必须透明：面板之外那圈（上下各 2.5%）直接透出游戏 */
+html, body, #app { background: transparent; }
+
+body {
+  color: var(--text);
+  font: 13px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app { height: 100%; }
+
+/* =====  外壳  ===== */
+
+/* 画布尺寸与缩放由 Stage.vue 的 STAGE / zoom 通过内联样式给出（唯一事实来源），
+   这里只规定它怎么摆：居中。zoom 是布局级缩放，居中按缩放后的尺寸算，不会单边溢出 */
+.stage { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  /* 浮在游戏上的一张卡片：圆角 + 描边 + 一圈投影，外面全透明 */
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+}
+
+/* 面板本体：只有这一块不透明，其余留给游戏 */
+/* 顶栏在右列内部：左列是整高的竖条，顶栏只占右半 */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: var(--row-h);
+  flex: none;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* 右列：顶栏 + 正文 + 页脚，纵向三段 */
+.right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head h1 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  margin: 0;
+}
+
+/* 页签：三页切换，选中的只靠底色与描边区分，不加下划线 */
+.tabs { display: flex; align-items: center; gap: 2px; }
+
+.tab {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+}
+
+.tab:hover { color: var(--text2); background: var(--panel2); }
+
+.tab.on {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--ring);
+}
+
+.body { flex: 1; display: flex; min-height: 0; }
+
+/* 左列整高：上格标题块、下格版本列表，两块共用一条竖边线 */
+.side {
+  width: var(--side-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--row-h);
+  flex: none;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.side-title {
+  flex: none;
+  padding: 12px 10px 6px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--muted);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.side-list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 8px 8px; }
+
+.side-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 6px 6px 10px;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.side-item:hover { background: var(--panel2); color: var(--text); }
+
+.side-item.on {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 左栏底部：新建版本的入口，底边留得比上边宽一点，按钮不贴着下沿 */
+.side-foot {
+  flex: none;
+  padding: 20px;
+}
+
+.side-add {
+  width: 100%;
+  color: var(--text2);
+  text-align: center;
+}
+
+.side-add:hover { color: var(--accent); }
+
+/* 选中项左侧一道竖条，比整块描边安静 */
+.side-item.on::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* 版本状态球：绿=启用（今日在期内）、黄=未启用、灰=过期 */
+.side-item .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.side-item .dot.active { background: var(--ok); }
+.side-item .dot.idle { background: var(--warn); }
+
+/* 左栏单行标签：版本号、分类名 */
+.side-item .nm {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 账号项两行：上行昵称、下行 UID，昵称比 UID 大一点；两行各自截断 */
+.side-item.acct {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding: 7px 8px 7px 10px;
+}
+
+.side-item .acct-name,
+.side-item .acct-uid {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-item .acct-name { font-size: 14px; line-height: 2; }
+
+.side-item .acct-uid {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.side-item.on .acct-uid { color: var(--text2); }
+
+/* 1080p 画布很宽，正文收在一条便于扫读的宽度上，贴着左栏起始，不往中间挪 */
+.main { flex: 1; overflow-y: auto; padding: 26px 36px 30px; }
+
+.page {
+  max-width: 1180px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+/* =====  通用  ===== */
+
+.spacer { flex: 1; }
+.dim { color: var(--muted); font-size: 12px; }
+.pad { padding: 10px 2px; }
+
+.status { font-size: 12px; color: var(--muted); }
+.status.ok { color: var(--ok); }
+.status.warn { color: var(--warn); }
+.status.err { color: var(--err); }
+
+.banner {
+  padding: 10px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-box);
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.banner.err { color: var(--err); border-color: var(--err-line); background: var(--err-soft); }
+
+/* 版本标题 */
+.vhead { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+/* 字号由页面 TEXT 给（全局页标题行、个人页标题行），这里只管字重与字距 */
+.vhead b { font-weight: 600; letter-spacing: .3px; }
+
+/* 标题旁的状态徽章：默认灰（未填日期），在期内绿，未开始 / 已结束橙 */
+.badge {
+  /* 字号随标题走，见全局页 TEXT 的 title.size - badgeDrop */
+  padding: 1px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--line2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge.in { color: var(--ok); border-color: var(--ok-line); background: var(--ok-soft); }
+.badge.warn { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
+
+button {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-ctl);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:active:not(:disabled) { background: var(--raise); }
+button.ghost { background: transparent; }
+
+/* 「适应」开着时提示还在跟随窗口 */
+button.ghost.on { color: var(--accent); border-color: var(--accent); }
+
+/* 图标按钮：与文字按钮同高，只放一个 14px 的图形 */
+button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  color: var(--text2);
+}
+
+button.icon:hover:not(:disabled) { color: var(--accent); }
+
+button.icon svg { width: 14px; height: 14px; display: block; }
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+button.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+button:disabled { opacity: .4; cursor: default; }
+
+input[type="text"],
+input[type="number"],
+input[type="date"],
+select {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-ctl);
+  padding: 5px 8px;
+  font: inherit;
+  outline: none;
+  min-width: 0;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+input:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--line3); }
+
+input:focus, select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* =====  版本日期  ===== */
+
+/* 独立一行：蓝色标签 + 起止日期 + 灰色说明（关键词橙色）+ 自动配置 */
+.version-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: none;
+  border: none;
+}
+
+/* 标签定宽、左对齐，日期框才不会随字宽左右挪；宽度在页面 TEXT 里 */
+.version-card .vc-label {
+  flex: none;
+  text-align: left;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.version-card .dash { flex: none; font-size: 12px; color: var(--muted); }
+
+.version-card .vc-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.version-card .vc-hint .hl { color: var(--warn); }
+
+.version-card .vc-auto { flex: none; }
+
+/* =====  字段框  ===== */
+
+/* 最小输入单元：长度、类型、选项来源由调用方给，这里只管对齐与数字字形 */
+.field { font-variant-numeric: tabular-nums; }
+
+/* 标签与框并排；没传 label 时这一层只剩框本身 */
+.field-wrap { display: flex; align-items: center; gap: 8px; }
+
+/* 标签列宽与对齐由 Cell.vue 给，这里只管字号与颜色 */
+.field-wrap .k {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 框内文字对齐：默认左，居中要显式给；个别框（材料）才居中 */
+.field.align-left { text-align: left; text-align-last: left; }
+.field.align-center { text-align: center; text-align-last: center; }
+
+/* 居中的下拉去掉原生箭头、自己画一个：原生箭头占着右侧空间，字看着永远偏左（同数据库页） */
+select.field.align-center {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  background-size: 8px 5px;
+}
+
+/* 下拉没选时显示的是提示词，字色淡一档，跟输入框的 placeholder 同一口径 */
+select.field.is-empty { color: var(--muted); }
+
+/* 下拉项本身仍是正文色，别被空态的灰带跑 */
+select.field option { color: var(--text); }
+.field::placeholder { color: var(--muted); opacity: .8; }
+
+/* 只读格（祝圣秘境那张卡的类型格）：值由模板定死，字淡一档表示不可改 */
+.field:disabled { color: var(--muted); cursor: default; }
+
+/* 小标题：沿用旧面板 .secT 的样式——3px 蓝竖条 + 12px 半粗；
+   独立成行、不贴卡片，靠上方留白与卡片分开 */
+.section-head {
+  /* 字号与竖条高度由 SectionHead.vue 给；这里只留缺省值 */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  color: var(--text2);
+}
+
+.section-head::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: var(--bar-h, 12px);
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* 说明跟在标题同一行，字号小一档、颜色灰一档，不抢标题 */
+.section-desc {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* BOSS 行：序号 + 一个占满剩余宽度的框，文字居中 */
+.boss-row .field-wrap { flex: 1 1 auto; min-width: 0; }
+
+/* BOSS 名称是行名，跟任务行的名字同色同字号，不用字段标签的灰色 */
+.boss-row .field-wrap .k { color: var(--text); font-size: 13px; }
+
+/* =====  数据库  ===== */
+
+/* 清单编辑：一张卡片一份清单，标题带竖条，锁在右上 */
+.db-list {
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  transition: border-color var(--t);
+}
+
+.db-list:hover { border-color: var(--line2); }
+
+/* 分区小标题：字号与竖条由数据库页的和个人页的 TEXT 给 */
+.db-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  color: var(--text2);
+}
+
+.db-head::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: var(--bar-h, 12px);
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.db-title { font-size: inherit; }
+
+.db-count {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+/* 锁：勾选框是开关，后面的图标表示当前状态 */
+.db-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.db-lock input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.db-lock span { font-size: 14px; line-height: 1; }
+
+.db-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* 清单序号列；宽度在页面 TEXT 里 */
+.db-no {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 可打字的输入框：原生 input + datalist，把候选挂上去。
+   箭头自己画：datalist 的原生箭头要悬停才冒，跟旁边的下拉框对不齐 */
+.combo-cell { display: inline-block; }
+
+.combo-cell input {
+  width: 100%;
+  text-align: center;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  background-size: 8px 5px;
+}
+
+/* 原生那个（悬停时出现在同一处）去掉，免得叠成两层 */
+.combo-cell input::-webkit-calendar-picker-indicator { display: none; }
+
+.db-mini {
+  padding: 2px 6px;
+  font-size: 11px;
+  background: transparent;
+  color: var(--text2);
+}
+
+.db-mini:hover:not(:disabled) { color: var(--accent); }
+
+.db-mini.lock {
+  padding: 1px 4px;
+  border: none;
+  background: none;
+  font-size: 13px;
+}
+
+/* 「＋ 新增」是行内入口，不画成按钮 */
+.db-add {
+  margin-top: 8px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.db-add:hover:not(:disabled) { color: var(--accent-2); }
+
+/* 秘境：提示 + 国家筛选 + 三类折叠表 */
+.db-hint {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.db-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.db-filter .k {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 下拉框：原生 select 会给箭头留出右侧空间，text-align 只在剩下的宽度里居中，
+   于是字看着永远偏左。去掉原生箭头、自己画一个常显的，字才真落在中轴上 */
+.db-filter select.field,
+.db-table select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  text-align: center;
+  text-align-last: center;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  background-size: 8px 5px;
+}
+
+.db-filter .field { min-width: 96px; }
+
+.db-sec { margin-bottom: 10px; }
+
+/* 表头与数据在一张表里，列由 colgroup 的百分比一次定死 */
+.db-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.db-table th {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: normal;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.db-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.db-table tbody tr:last-child td { border-bottom: none; }
+
+/* 表格里的框比表单里的紧一档，38 行才排得下；
+   平时只留一道透明描边（满屏框线最闹眼），指向这一行或聚焦时才显出来。
+   文字居中：整张表跟表头同一个轴线，序号、国家、材料名都在格中间 */
+.db-table .field {
+  width: 100%;
+  padding: 3px 6px;
+  text-align: center;
+  border-color: transparent;
+}
+
+.db-table tr:hover .field:not(:disabled) { border-color: var(--line2); }
+.db-table .field:focus { border-color: var(--accent); }
+
+/* 表里的可打字框占满整格：组合器的宽度跟列宽走，不给页面写内联 */
+.db-table .combo-cell { width: 100%; }
+
+.db-table .c-no { width: 4%; }
+.db-table .c-ctry { width: 14%; }
+.db-table .c-name { width: 18%; }
+.db-table .c-g { width: 17%; }
+.db-table .c-act { width: 13%; }
+
+.db-table .no {
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-table .act {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.db-table .db-empty {
+  padding: 10px 6px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* 祝圣行按国家奇偶分两档浅底，同一个国家全表一色。
+   用半透明淡蓝而不是控件底色：底纹跟输入框同色的话，框就整个融进行里看不见了 */
+.db-table tr.ctry0 td { background: var(--ctry0); }
+.db-table tr.ctry1 td { background: var(--ctry1); }
+
+/* 分组冲突：整行标红，首列补一道竖条；错误原因在行 title 里 */
+.db-table tr.bad td { background: var(--err-soft); }
+
+.db-table tr.bad td:first-child { box-shadow: inset 2px 0 var(--err); }
+
+/* =====  任务行  ===== */
+
+/* 一行一件事：序号、勾选、名字、括号说明、日期、次数、每日。
+   行与行之间只隔 8px，一屏能多看两行；关掉的行整块压暗但留住轮廓 */
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  flex-wrap: wrap;
+  transition: border-color var(--t), opacity var(--t);
+}
+
+.task-row:hover { border-color: var(--line2); }
+.task-row.off { opacity: .62; }
+
+.task-row .idx {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-row .chk {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* 名称列钉死宽度：四行的名字长短不一，列宽不定的话日期框会各就各位，扫不齐。
+   宽度由 TaskRow 的 nameWidth 给，缺省 145 */
+.task-row .lid {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.task-row .nm {
+  flex: none;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.task-row .note {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-row .to,
+.task-row .x,
+.task-row .unit { flex: none; color: var(--muted); font-size: 12px; }
+
+.task-row .daily {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.task-row .daily:hover { color: var(--text2); }
+.task-row .daily input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+
+/* 行是主视觉，行与行之间不需要再铺一层 14px 的分区间距 */
+/* =====  任务卡  ===== */
+
+/* 个人页的任务卡：一行排下来，行首是序号 + 类型名，后面跟各框。
+   底色与描边跟任务行同一套，卡片之间只隔 8px；与上方队伍三行留一档间距 */
+.task-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* 一张卡一行：序号 + 类型名 + 各框，不换行；再窄才允许整行折到下一行 */
+.task-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px 14px 7px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  transition: border-color var(--t);
+}
+
+.task-card:hover { border-color: var(--line2); }
+
+/* 两段的标题长在列表里：上边距由 .task-cards 出，别再叠一层 */
+.task-cards > .section-head { margin-top: 0; }
+
+.task-card .card-head { display: flex; align-items: center; gap: 8px; }
+
+/* 卡头序号列：宽度在页面 TEXT 的 idxWidth 里 */
+.task-card .card-head .idx {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 类型名只上色、不围框：它跟序号一起当行首说明，圈起来像按钮 */
+.task-card .card-head .tag {
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.task-card .card-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+
+/* 卡片尾部的战斗设置：队伍与策略都填好才变绿，未配置就是普通按钮 */
+.card-fight { flex: none; padding: 3px 9px; color: var(--text2); }
+
+.card-fight.ok { color: var(--ok); border-color: var(--ok-line); background: var(--ok-soft); }
+
+.card-fight.ok:hover:not(:disabled) { border-color: var(--ok); }
+
+/* 行尾三个小按钮挤在一起，与最后一个框留一档；↑ 在第一张、↓ 在最后一张时置灰 */
+.task-card .card-ops { display: flex; align-items: center; gap: 2px; }
+
+/* 新增按钮是列表底部的行内入口，与数据库页的「＋ 新增」同一套样子 */
+.card-adds { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.card-add {
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.card-add:hover:not(:disabled) { color: var(--accent-2); }
+
+/* 本轮已打：执行端写的状态，面板只显示，所以灰字、无控件 */
+.card-played { color: var(--muted); font-size: 12px; }
+
+/* 幽境那一行：场次框后面跟勾选框 + 说明，说明不抢框 */
+.task-card .chk-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.task-card .chk-line .chk {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* =====  新建版本弹窗  ===== */
+
+/* 遮罩铺满整个画布：.shell 带 transform，绝对定位子元素以它为准，所以跟着倍率一起缩放 */
+.modal {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .34);
+}
+
+.dialog {
+  width: 420px;
+  padding: 18px 20px 16px;
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-box);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .28);
+}
+
+.dlg-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--text);
+}
+
+.dlg-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+
+/* 标签列宽在页面 TEXT 里 */
+.dlg-label { flex: none; font-size: 12px; color: var(--muted); }
+
+.dlg-dash { flex: none; font-size: 12px; color: var(--muted); }
+
+.dlg-hint { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+.dlg-hint.err { color: var(--err); }
+
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
