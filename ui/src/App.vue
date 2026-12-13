@@ -49,13 +49,12 @@ function setStatus(text: string, kind: StatusKind = ""): void {
   status.value = { text, kind };
 }
 
-/**
- * 页脚跟着改动走：有改动显示「有未保存的改动」，改回原样时只撤掉这一句。
- * 脏不脏由各页的快照比对算出来，这里只负责提示。
- */
+/** 页脚跟着改动走：有改动提示「有未保存的改动」，改回原样就撤掉这一句 */
 function showDirty(isDirty: boolean): void {
   if (isDirty) setStatus(SHELL.status.dirty, "warn");
   else if (status.value.text === SHELL.status.dirty) setStatus("");
+  // 上一次保存的报错说的是旧数据，改回原样后一并撤掉
+  else if (status.value.kind === "err") setStatus("");
 }
 
 /** 全局页启动时把盘上的主题交上来；之后只由 toggleTheme 改 */
@@ -79,7 +78,7 @@ function switchPage(next: PageId): void {
 }
 
 // =====  保存与外壳  =====
-/** 保存按钮：只有当前页存在未保存的改动才亮 */
+/** 当前页有没有未保存的改动：只驱动页脚那句提示，按钮不置灰 */
 const canSave = computed(() => hooks[page.value]?.isDirty() ?? false);
 
 watch(canSave, showDirty, { flush: "sync" });

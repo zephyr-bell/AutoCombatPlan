@@ -60,7 +60,16 @@ const TEXT = {
     openSecond: { name: "限时全开", note: "二期" }
   },
   /** 任务行里的固定字：ui/ 下的件不写死字，由页面传 */
-  taskRow: { dash: "至", times: "×", unit: "次", daily: "禁用日期判定，每日执行" },
+  taskRow: {
+    dash: "至",
+    times: "×",
+    unit: "次",
+    daily: "禁用日期判定，每日执行",
+    dailyTitle: "三行移涌与幽境只能勾一项；勾上后不看日期，天天按这一项执行"
+  },
+  /** 保存前的活动日期校验：勾着的两行日期交叉就拦下 */
+  overlap: (a: string, b: string, from: string, to: string): string =>
+    `活动日期交叉：${a} 与 ${b} 在 ${from} ~ ${to} 重叠，改开日期再保存`,
   boss: {
     labels: ["第 1 个 BOSS 名称", "第 2 个 BOSS 名称", "第 3 个 BOSS 名称"],
     maxLength: 10
@@ -128,11 +137,52 @@ const dirty = computed(() => {
   return Object.keys(versions).some((key) => JSON.stringify(versions[key]) !== saved[key]);
 });
 
+// =====  保存前校验  =====
+interface ChosenSpan {
+  label: string;
+  from: string;
+  to: string;
+}
+
+function chosenSpans(v: Version): ChosenSpan[] {
+  const spans: ChosenSpan[] = [];
+  const add = (label: string, enabled: boolean, period?: Period): void => {
+    if (!enabled || !period?.from || !period.to) return;
+    spans.push({ label, from: period.from, to: period.to });
+  };
+
+  add(TEXT.rows.leyline.name, v.doubles.leyline.enabled, v.doubles.leyline.periods[0]);
+  // 盛材的武器与天赋是同一行，按一份算，否则它跟自己交叉
+  const material = v.doubles.weapon.enabled === true ? v.doubles.weapon : v.doubles.talent;
+  add(TEXT.rows.weapon.name, material.enabled, material.periods[0]);
+  add(TEXT.rows.artifact.name, v.doubles.artifact.enabled, v.doubles.artifact.periods[0]);
+  add(TEXT.rows.stygian.name, v.stygian.enabled, v.stygian.periods[0]);
+  add(`${TEXT.rows.openFirst.name}（${TEXT.rows.openFirst.note}）`, v.open.periods[0]?.enabled === true, v.open.periods[0]);
+  add(`${TEXT.rows.openSecond.name}（${TEXT.rows.openSecond.note}）`, v.open.periods[1]?.enabled === true, v.open.periods[1]);
+  return spans;
+}
+
+function overlapProblem(v: Version): string {
+  const spans = chosenSpans(v);
+  for (let i = 0; i < spans.length; i += 1) {
+    for (let j = i + 1; j < spans.length; j += 1) {
+      const a = spans[i];
+      const b = spans[j];
+      // to 是关闭日、不含当天，首尾相接不算交叉
+      if (a.from >= b.to || b.from >= a.to) continue;
+      return TEXT.overlap(a.label, b.label, shortDay(a.from > b.from ? a.from : b.from), shortDay(a.to < b.to ? a.to : b.to));
+    }
+  }
+  return "";
+}
+
 shell.hold("global", {
   isDirty: () => dirty.value,
   save: async (): Promise<string | void> => {
     const v = version.value;
     if (!v || !sel.value) return;
+    const clash = overlapProblem(v);
+    if (clash) throw new Error(clash);
     const res = await request<{ ok: boolean; msg?: string }>("/panel/save", {
       key: sel.value,
       version: v,
@@ -165,6 +215,8 @@ function onVersionChange(next: Version): void {
   version.value = next;
   g.versions[sel.value] = next;
   triggerRef(global);
+  // 上一次保存的红字说的是旧数据，改了就不成立；留着会像没改回来
+  if (shell.status.kind === "err") shell.setStatus("");
 }
 
 async function load(): Promise<void> {
@@ -294,6 +346,20 @@ function mergePeriods(patch: Partial<RowValue>, periods: Period[]): Period[] {
   ];
 }
 
+function dailyExclusive(next: Version, keep: Array<DoubleId | "stygian">, daily?: boolean): Version {
+  // 互斥定在数据上：三行移涌与幽境只勾一项，执行端不再判
+  if (daily !== true) return next;
+  const doubles = { ...next.doubles };
+  for (const id of Object.keys(doubles) as DoubleId[]) {
+    if (keep.includes(id) || doubles[id].daily !== true) continue;
+    doubles[id] = { ...doubles[id], daily: false };
+  }
+  const stygian = !keep.includes("stygian") && next.stygian.daily === true
+    ? { ...next.stygian, daily: false }
+    : next.stygian;
+  return { ...next, doubles, stygian };
+}
+
 function patchSlot(id: DoubleId, patch: Partial<RowValue>, mirror?: DoubleId): void {
   const v = version.value;
   if (!v) return;
@@ -308,22 +374,20 @@ function patchSlot(id: DoubleId, patch: Partial<RowValue>, mirror?: DoubleId): v
   const doubles = { ...v.doubles, [id]: next };
   // 盛材移涌的武器与天赋共用一行：改一份就当两份都改
   if (mirror) doubles[mirror] = { ...next };
-  onVersionChange({ ...v, doubles });
+  onVersionChange(dailyExclusive({ ...v, doubles }, mirror ? [id, mirror] : [id], patch.daily));
 }
 
 function patchStygian(patch: Partial<RowValue>): void {
   const v = version.value;
   if (!v) return;
   const s = v.stygian;
-  onVersionChange({
-    ...v,
-    stygian: {
-      ...s,
-      enabled: patch.enabled ?? s.enabled,
-      daily: patch.daily ?? s.daily,
-      periods: mergePeriods(patch, s.periods)
-    }
-  });
+  const stygian = {
+    ...s,
+    enabled: patch.enabled ?? s.enabled,
+    daily: patch.daily ?? s.daily,
+    periods: mergePeriods(patch, s.periods)
+  };
+  onVersionChange(dailyExclusive({ ...v, stygian }, ["stygian"], patch.daily));
 }
 
 /** 限时全开的两段：数组项本身就是一段，没有 `periods` 外层 */

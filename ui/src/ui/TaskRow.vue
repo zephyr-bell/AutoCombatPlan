@@ -7,6 +7,7 @@
 import Cell from "./Cell.vue";
 import type { RowValue } from "../config";
 
+/** 缺省值必须给 true：Boolean 型 prop 不写 default 会被 Vue 补成 false，`!== false` 的判法就永远不成立 */
 const props = withDefaults(
   defineProps<{
     index: number;
@@ -14,8 +15,8 @@ const props = withDefaults(
     /** 名字后的括号说明，如「地脉花」 */
     note?: string;
     value: RowValue;
-    /** 行内固定字（至 / × / 次 / 每日那条说明）：ui/ 下的件不写死字 */
-    words: { dash: string; times: string; unit: string; daily: string };
+    /** 行内固定字（至 / × / 次 / 每日那条说明与它的悬停提示）：ui/ 下的件不写死字 */
+    words: { dash: string; times: string; unit: string; daily: string; dailyTitle?: string };
     /** 名称列宽度（px）；默认 145，只有这一行确实要不一样才传 */
     nameWidth?: number;
     /** 显示次数；默认显示，传 false 隐藏 */
@@ -23,7 +24,7 @@ const props = withDefaults(
     /** 显示「每日执行」；默认显示，传 false 隐藏 */
     showDaily?: boolean;
   }>(),
-  { nameWidth: 145 }
+  { nameWidth: 145, showRounds: true, showDaily: true }
 );
 
 const emit = defineEmits<{ update: [patch: Partial<RowValue>] }>();
@@ -91,7 +92,7 @@ function checkedOf(event: Event): boolean {
       <span class="unit">{{ props.words.unit }}</span>
     </template>
 
-    <label v-if="props.showDaily !== false" class="daily">
+    <label v-if="props.showDaily !== false" class="daily" :title="props.words.dailyTitle">
       <input type="checkbox" :checked="props.value.daily" @change="write({ daily: checkedOf($event) })" />
       <span>{{ props.words.daily }}</span>
     </label>

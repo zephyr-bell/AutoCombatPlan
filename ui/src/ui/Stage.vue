@@ -105,7 +105,8 @@ onUnmounted(() => viewportObserver?.disconnect());
           <footer class="foot">
             <span class="status" :class="shell.status.kind">{{ shell.status.text }}</span>
             <span class="spacer" />
-            <button class="primary" :disabled="!shell.canSave" @click="shell.save">
+            <!-- 保存按钮不置灰：灰着点不动时分不清是没改动还是坏了，有没有改动看左边状态栏 -->
+            <button class="primary" @click="shell.save">
               {{ shell.text.buttons.save }}
             </button>
           </footer>

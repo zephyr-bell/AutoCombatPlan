@@ -188,10 +188,13 @@ function firstMaterial(account, options, day) {
   return null;
 }
 
-/** 第一条还没打过的轮换条目；全打过就回到第一条，列表为空给 undefined */
+/** 第一条还没打过的轮换条目；整轮打完就清空 played 回到第一条，列表为空给 undefined */
 function rotationEntry(account, played) {
   const pending = account.rotation.find((item) => !played.some((done) => sameTarget(done, item)));
-  return pending ?? account.rotation[0];
+  if (pending) return pending;
+  // 整轮打完：清空本轮记录重开一圈；played 与 ctx.snapshot.state.played 是同一个数组，收尾照常写回
+  played.length = 0;
+  return account.rotation[0];
 }
 
 function sameTarget(a, b) {

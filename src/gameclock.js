@@ -97,9 +97,11 @@ function inPeriods(spans, now, onHour, offHour) {
   return spans.some((p) => now >= atHour(p.from, onHour) && now < atHour(p.to, offHour));
 }
 
-/** 开且时刻在段内；没有 periods 段 = 不限日期 */
+/** 开是前提；勾了「禁用日期判定」不看日期；没有 periods 段 = 不限日期。互斥由面板保证，这里不判 */
 function hit(slot, now, onHour, offHour) {
-  return slot.enabled === true && (!slot.periods || inPeriods(slot.periods, now, onHour, offHour));
+  if (slot.enabled !== true) return false;
+  if (slot.daily === true) return true;
+  return !slot.periods || inPeriods(slot.periods, now, onHour, offHour);
 }
 
 /**

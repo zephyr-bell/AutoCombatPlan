@@ -2,7 +2,23 @@
 
 > 先看这张图，再进对应文件；细节以代码为准。面板不在范围内。
 
-## 数据流
+## 数据流向
+
+```
+读  settings.uid + config/{uid}.json · config/_global.json · config/{uid}.state.json · assets/options.json
+       │
+       ▼  src/config.js
+   snapshot ─→ ctx ─→ 任务参数（src/tasks.js）
+                         │
+写  收尾 ─→ config/{uid}.state.json（played）· 通知（src/report.js）· 日志（src/log.js）
+```
+
+- 配置由面板写、执行端只读：`{uid}.json`、`_global.json`、`assets/options.json`；`{uid}.state.json` 反过来，只有执行端写（`played`）。
+- `played` 是回路：收尾写回，下轮读盘读回，决定轮换取哪一条。
+- `settings.json` 启动时按 `config/` 下账号重写 uid 下拉（`main.js` 的 `syncUidOptions`，任何模式都跑），只动这一项。
+- 中止也发通知：读盘失败只发通知，不回主界面、不写 `played`；日型读取失败走收尾。
+
+## 执行流程
 
 ```
 settings.mode =「直接运行」
@@ -14,14 +30,14 @@ settings.mode =「直接运行」
   ① 检树脂 ── 原粹读到 < 20 且浓缩读到 0 ──→ 收尾
         │
         ▼
-  ② 判日型（src/gameclock.js）── 不在任何版本期 ──→ 已中止
+  ② 判日型（src/gameclock.js）── 不在任何版本期 ──→ 收尾
         │
         ▼
   ③ 日型程序（src/stages.js）
-     ├─ 地脉日  双倍 runLeyline(only20, rounds) ─→ 折算次数 → 日常
-     ├─ 盛材日  双倍 Materials 第一条可打，其次 material 兜底 ─→ 折算次数 → 日常
-     ├─ 祝圣日  双倍 runDomain(artifact, only20) ─→ 折算次数 → 日常
-     ├─ 幽境日  stygian.materials 开且材料可打 ─→ 日常
+     ├─ 地脉移涌  双倍 runLeyline(only20, rounds) ─→ 统计双倍次数消耗 → 日常
+     ├─ 盛材移涌  双倍 Materials 第一条可打，其次 material（盛材移涌秘境）兜底 → 统计双倍次数消耗 → 日常
+     ├─ 祝圣移涌  双倍 runDomain(artifact, only20) ─→ 统计双倍次数消耗 → 日常
+     ├─ 幽境危战  stygian.materials 开且材料可打 ─→ 日常
      │          否则 runStygian(第 boss 场) → 读四项 ─ 不够 → 收尾
      │                                              └ 够   → 备选
      └─ 普通日  → 日常
@@ -30,27 +46,31 @@ settings.mode =「直接运行」
   日常  Materials 第一条可打 ─→ runDomain 耗尽 → 收尾
         │ 没有可打的材料，看轮换
         ├─ 轮换为空 ─→ 收尾
-        └─ 轮换非空 ─→ 取第一条未 played（全打过就回到第一条）
+        └─ 轮换非空 ─→ 取第一条未 played（整轮打完清空 played 再回到第一条）
               ├─ artifact ─→ runDomain 耗尽 ─→ 收尾
               └─ leyline  ─→ runLeyline 耗尽 → 读四项 ─ 不够 → 收尾
                                                       └ 够   → 备选
 
-  备选  account.fallback ─→ runDomain 耗尽（没配就跳过）→ 收尾
+  备选  leyline 日常 / 幽境之后：account.fallback 有 → runDomain 耗尽；没有 → 跳过
+        → 收尾
 
-  收尾  回主界面 → 本轮有执行才读四项 → 写 played → 发通知
+  收尾  ├ 尝试回主界面（失败只记日志）
+        ├ 本次运行至少完成 1 个任务才读四项
+        ├ 写 played
+        └ 发通知
 ```
-
-读 `config/{uid}.json` · `config/_global.json` · `assets/options.json` · `config/{uid}.state.json`；写 `config/{uid}.state.json`（`played`）。
 
 - 双倍段只有配了目标才跑，没配直接落日常。
 - 读盘只走 `src/config.js` 一次：存在校验、去空、补缺省都在那，下游不再校验、不重读盘。
 - 日型、双倍次数、全开、三场 BOSS 由 `src/gameclock.js` 按当前时刻算；`_global.json` 的 `activeVersion` 只给面板选，执行端不读。
+- 勾了「禁用日期判定」的项（`daily`）不看日期，`gameclock.js` 里直接算命中；三行移涌与幽境只勾一项由面板在数据上保证，执行端不再校验互斥。
+- 回主界面失败只记 warn，不中断；`readResin` 自己也要先回主界面，所以紧接着的读数会失败。
 
 ## 去哪改
 
 | 想改什么 | 去哪 |
 |---|---|
-| 模式分发、一天主链、收尾、通知发送 | `main.js` |
+| 模式分发、一天主链、收尾、通知发送、UID 下拉同步 | `main.js` |
 | 读盘、去空、补缺省、写 `played` | `src/config.js` |
 | 游戏日（04:00 换日）、日型、双倍次数、全开、BOSS | `src/gameclock.js` |
 | 材料可打、材料 → 组号折算 | `src/schedule.js` |

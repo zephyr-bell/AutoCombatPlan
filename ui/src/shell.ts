@@ -15,7 +15,7 @@ export type StatusKind = "" | "ok" | "warn" | "err";
 // =====  契约  =====
 /** 页面向外壳登记的脏标记与保存：保存失败抛错，消息由外壳显示 */
 export interface PageHooks {
-  /** 这页有没有未保存的改动；保存按钮按它亮灭 */
+  /** 这页有没有未保存的改动；页脚按它提示「有未保存的改动」 */
   isDirty: () => boolean;
   /** 保存这一页，返回状态栏那句话；不返回就用外壳的「已保存」 */
   save: () => Promise<string | void>;
