@@ -162,4 +162,4 @@
 
 - 完整项目：https://github.com/zephyr-bell/AutoCombatPlan
 
-- 保留 `manifest.json`、`main.js`、`settings.json`、`src/`、`assets/`、`config/`；排除 `ui/`、`docs/`、`FakeGenshin/`、`config/*.json`、`.gitignore`、`.gitattributes`、`.git/`。
+- 保留 `manifest.json`、`main.js`、`settings.json`、`src/`、`assets/`、`config/_global.json`；排除 `ui/`、`docs/`、`FakeGenshin/`、`config/{uid}.json`、`config/{uid}.state.json`、`.gitignore`、`.gitattributes`、`.git/`。
