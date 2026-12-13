@@ -1,3 +1,6 @@
 /ui/node_modules/
 __pycache__/
 *.pyc
+
+# 个人文档只留在本地，不进仓库
+/docs/personal/
