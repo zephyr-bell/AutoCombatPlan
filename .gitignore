@@ -2,5 +2,11 @@
 __pycache__/
 *.pyc
 
+# 本地调试用的假窗口（进程名冒充游戏），不进仓库
+/FakeGenshin/
+
 # 个人文档只留在本地，不进仓库
 /docs/personal/
+
+# 本机同步脚本，含明文凭据，不进仓库
+/sync.bat
