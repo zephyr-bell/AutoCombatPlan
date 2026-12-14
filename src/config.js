@@ -134,6 +134,8 @@ function accountOf(raw) {
   pick(account, "fallback", a.fallback, "domain");
   const sv = isObject(a.salvage) ? a.salvage : {};
   account.salvage = { on: sv.on ?? false, maxStar: sv.maxStar ?? 4 };
+  const pl = isObject(a.plan) ? a.plan : {};
+  account.plan = { on: pl.on, preference: pl.preference };
   return account;
 }
 

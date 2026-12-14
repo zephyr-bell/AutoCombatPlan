@@ -46,11 +46,17 @@
 | 轮换列表 | 摩拉 / 经验书 / 圣遗物，完成模式取用、整轮打完重置 |
 | 已打列表 | 本轮已完成的轮换条目（`played`） |
 | 备选副本 | 地脉或幽境打完后的补尾，只用圣遗物本 |
+| 培养计划 | 本体「提升指南」模式：按游戏内培养目标选秘境、算轮数、分树脂 |
+| ACP 固定设置 | 脚本内常量，不随配置与面板变化；改它等于改执行逻辑 |
 
 ## 本体字段
 
-> 值列里的 `params.x` / `opts.x` 指 `src/tasks.js` 三个入口的入参。
-> 下表字段已在 BGI 0.68.0 上用「参数探针」实测：逐个赋值并回读，35 项全过，写不进的字段已单独标出。
+> 值列里的 `params.x` / `opts.x` 指 `src/tasks.js` 各入口的入参。
+> 「个人配置」= `config/{uid}.json` 与面板账号页
+> 「全局配置」= `config/_global.json`（版本、移涌次数、BOSS 名）
+> 「阶段决定」= `src/stages.js` 按日型给值
+> 「ACP 固定设置」= 脚本内常量
+> `CombatStrategyPath` 只接受纯策略名（无路径、无后缀），传前先去 `.txt`。
 
 ### 秘境 `AutoDomainParam`
 
@@ -58,28 +64,74 @@
 
 | 本体字段 | 说明 | 值 |
 |---|---|---|
-| `DomainName` | 秘境名称 | `params.domain` |
-| `DomainRoundNum` | 刷取轮数；耗尽时留构造默认 `9999`，由本体领不到奖励就停 | `only20` → `params.roundNum` |
-| `PartyName` | 战斗队伍名；空串 = 不切队 | `opts.combatTeam` |
-| `SundaySelectedValue` | 周日 / 全开时选第几项材料 | `params.pick` |
-| `SpecifyResinUse` | 是否按指定次数领奖；假 = 本体实时读树脂、领不到就停（耗尽） | `params.only20` |
-| `OriginalResin20UseCount` | 原粹 20 档的领奖次数 | `only20` → 刷取轮数，否则 `0` |
-| `OriginalResin40UseCount` | 原粹 40 档的领奖次数；双倍日不用 40 档，否则 3 次要吃 120 原粹 | `0` |
-| `OriginalResinUseCount` | 不分档位的原粹领奖次数 | `0` |
-| `CondensedResinUseCount` | 浓缩树脂领奖次数 | `0` |
-| `TransientResinUseCount` | 须臾树脂领奖次数 | `0` |
-| `FragileResinUseCount` | 脆弱树脂领奖次数 | `0` |
-| `AutoArtifactSalvage` | 结束后是否自动分解圣遗物 | `opts.salvage` |
-| `MaxArtifactStar` | 分解星级上限 | `opts.maxStar` |
-| `RewardRecognitionEnabled` | 是否识别奖励名称 | `false` |
-| `CombatStrategyPath` | 战斗策略文件路径 | `opts.strategy` 有值 → `SetCombatStrategyPath()` 的返回值；否则不写 |
+| `DomainName` | 秘境名称 | 个人配置 `params.domain` |
+| `DomainRoundNum` | 刷取轮数；耗尽时留构造默认 `9999`，由本体领不到奖励就停 | `only20` → 全局配置 `params.roundNum`（移涌次数） |
+| `PartyName` | 战斗队伍名；空串 = 不切队 | 个人配置 `opts.combatTeam` |
+| `SundaySelectedValue` | 周日 / 全开时选第几项材料 | 个人配置 `params.pick`（材料表折算组号） |
+| `SpecifyResinUse` | 是否按指定次数领奖；假 = 本体实时读树脂、领不到就停（耗尽） | 阶段决定 `params.only20`（双倍段真，日常假） |
+| `OriginalResin20UseCount` | 原粹 20 档的领奖次数 | `only20` → 全局配置 刷取轮数，否则 ACP 固定设置 `0` |
+| `OriginalResin40UseCount` | 原粹 40 档的领奖次数；双倍日不用 40 档，否则 3 次要吃 120 原粹 | ACP 固定设置 `0` |
+| `OriginalResinUseCount` | 不分档位的原粹领奖次数 | ACP 固定设置 `0` |
+| `CondensedResinUseCount` | 浓缩树脂领奖次数 | ACP 固定设置 `0` |
+| `TransientResinUseCount` | 须臾树脂领奖次数 | ACP 固定设置 `0` |
+| `FragileResinUseCount` | 脆弱树脂领奖次数 | ACP 固定设置 `0` |
+| `AutoArtifactSalvage` | 结束后是否自动分解圣遗物 | 个人配置 `opts.salvage` |
+| `MaxArtifactStar` | 分解星级上限 | 个人配置 `opts.maxStar` |
+| `RewardRecognitionEnabled` | 是否识别奖励名称 | ACP 固定设置 `false` |
+| `CombatStrategyPath` | 战斗策略文件**绝对路径**；本体按 `<纯名>.txt` 拼，传前先去 `.txt` 后缀 | 个人配置 `opts.strategy` 有值 → `SetCombatStrategyPath(纯名)` 的返回值；否则不写 |
 
 #### 返回
 
 | 来源 | 返回 |
 |---|---|
 | 本体 `runAutoDomainTask(p)` | 奖励名 → 数量（字典）；本层不接 |
-| 本层 `runDomain` | `{ status: "done" }`；另有 `{ status: "resinExhausted" }`（本体未开打）、`{ status: "failed", error }` |
+| 本层 `runDomain` | `{ status: "done" }`；`{ status: "failed", error }`；`resinExhausted` **TODO 待调整**（豁免逻辑已注释，暂不产生） |
+
+#### 培养指南（按提升指南跑秘境）
+
+`DomainName` 填哨兵值即进本体培养支路：秘境名、轮数、树脂分配都由本体按游戏内提升指南算，本层只给偏好与收尾参数。
+本体自带的两项补刷显式设为空，目标完成后的补刷由 ACP 备选副本段接管。
+只跑两类秘境：炼武秘境（武器材料）、精通秘境（天赋书），各 8 个、每处 3 个入口。
+
+| 触发 | 条件 |
+|---|---|
+| 规划模式 | 哨兵 + `TrainingGuideCalculateRunsEnabled` 为真 |
+| 自定义目标 | `TrainingTargetsJson` 非空，跳过指南预读，直接按目标选秘境 |
+
+| 本体字段 | 说明 | 值 |
+|---|---|---|
+| `DomainName` | 哨兵值，不是真实秘境名 | ACP 固定设置 `根据提升指南选择秘境` |
+| `TrainingGuideCalculateRunsEnabled` | 按指南算轮数；关掉只选关不算轮数 | ACP 固定设置 `true` |
+| `TrainingGuideRunPreference` | `0` 保留合成收益 / `1` 忽略，其它归一 `0` | 个人配置 `params.preference`（`moderate` → `0`，`full` → `1`） |
+| `TrainingGuideCraftingBonusReservePercent` | 合成收益保留百分比，夹 `0`–`20` | ACP 固定设置 `10` |
+| `TrainingGuideRewardRecognitionEnabled` | 用识别到的奖励推进计划 | ACP 固定设置 `true` |
+| `TrainingGuideRewardFailureBudgetEnabled` | 识别失败 / 分辨率不支持时按预算兜底 | ACP 固定设置 `true` |
+| `TrainingGuideDiagnosticsEnabled` | 诊断日志 | ACP 固定设置 `true` |
+| `TrainingGuideLowARAdaptationEnabled` | 低冒险等级适配难度 | ACP 固定设置 `false` |
+| `TrainingGuideFallbackDomainName` | 本体补刷秘境；显式设为空，不触发本体补刷 | ACP 固定设置 `""` |
+| `TrainingGuideFallbackSundaySelectedValue` | 本体补刷奖励位；显式设为空 | ACP 固定设置 `""` |
+| `TrainingTargetsJson` | 本次自定义目标库存 | 暂不开放，不写 |
+| `PartyName` | 战斗队伍名；空串 = 不切队 | 个人配置 `opts.combatTeam` |
+| `SpecifyResinUse` | 必须关；开则走指定次数，绕过计划决策 | ACP 固定设置 `false` |
+| `OriginalResin20UseCount` | 原粹 20 档次数 | ACP 固定设置 `0` |
+| `OriginalResin40UseCount` | 原粹 40 档次数 | ACP 固定设置 `0` |
+| `OriginalResinUseCount` | 不分档位的原粹次数 | ACP 固定设置 `0` |
+| `CondensedResinUseCount` | 浓缩次数 | ACP 固定设置 `0` |
+| `TransientResinUseCount` | 须臾次数 | ACP 固定设置 `0` |
+| `FragileResinUseCount` | 脆弱次数 | ACP 固定设置 `0` |
+| `AutoArtifactSalvage` | 结束后自动分解；材料本不出圣遗物，关掉 | ACP 固定设置 `false` |
+| `MaxArtifactStar` | 分解星级上限；分解已关，本项无效 | ACP 固定设置 `4` |
+| `RewardRecognitionEnabled` | 普通奖励识别；培养模式不看这项 | ACP 固定设置 `false` |
+| `CombatStrategyPath` | 战斗策略**纯名**，无路径、无后缀 | 个人配置 `opts.strategy` 去后缀后 → `SetCombatStrategyPath(纯名)` |
+| `DomainRoundNum` | 总轮数上限 | 本体设置（不写） |
+
+#### 返回（培养指南）
+
+| 来源 | 返回 |
+|---|---|
+| 本体 `runAutoDomainTask(p)` | 奖励名 → 数量（字典）；本层不接 |
+| 异常含「树脂耗尽」 | 按正常结束处理；**TODO 待调整**（现归失败，等文案口径定了再改） |
+| 异常含「当前树脂不足」「未确认秘境入口菜单」「所有候选入口均未确认需求角色」 | 按失败，`error` 原样透出 |
 
 ### 地脉 `AutoLeyLineOutcropParam`
 
@@ -87,23 +139,23 @@
 
 | 本体字段 | 说明 | 值 |
 |---|---|---|
-| `Country` | 地区 | `params.country` |
-| `LeyLineOutcropType` | 地脉花类型 | `params.flower` |
-| `Team` | 战斗队伍名；空串 = 不切队 | `opts.combatTeam` |
-| `FriendshipTeam` | 好感队；非空则每轮领奖后切过去、打完切回 | `opts.friendshipTeam` |
-| `IsResinExhaustionMode` | 是否打到树脂耗尽；真时次数由本体自己算 | `!params.only20` |
-| `Count` | 领奖次数；耗尽模式下本体不读 | `only20` → `params.count`，否则 `0` |
-| `OpenModeCountMin` | 取小值模式；打开会让耗尽模式永远只打一次 | `false` |
-| `UseFragileResin` | 是否消耗脆弱树脂 | `false` |
-| `UseTransientResin` | 是否消耗须臾树脂 | `false` |
-| `FightConfig.StrategyName` | 战斗策略名；本体没有 `SetCombatStrategyPath`，只能临时改它，调用结束还原 | `opts.strategy` |
+| `Country` | 地区 | 个人配置 `params.country` |
+| `LeyLineOutcropType` | 地脉花类型 | 个人配置 `params.flower` |
+| `Team` | 战斗队伍名；空串 = 不切队 | 个人配置 `opts.combatTeam` |
+| `FriendshipTeam` | 好感队；非空则每轮领奖后切过去、打完切回 | 个人配置 `opts.friendshipTeam` |
+| `IsResinExhaustionMode` | 是否打到树脂耗尽；真时次数由本体自己算 | 阶段决定 `!params.only20`（双倍段假，日常真） |
+| `Count` | 领奖次数；耗尽模式下本体不读 | `only20` → 全局配置 `params.count`（移涌次数），否则 ACP 固定设置 `0` |
+| `OpenModeCountMin` | 取小值模式；打开会让耗尽模式永远只打一次 | ACP 固定设置 `false` |
+| `UseFragileResin` | 是否消耗脆弱树脂 | ACP 固定设置 `false` |
+| `UseTransientResin` | 是否消耗须臾树脂 | ACP 固定设置 `false` |
+| `FightConfig.StrategyName` | 策略**纯名**（无路径、无后缀）；本体自己解析，调用结束还原 | 个人配置 `opts.strategy` 去后缀 |
 
 #### 返回
 
 | 来源 | 返回 |
 |---|---|
 | 本体 `runAutoLeyLineOutcropTask(p)` | 无返回值 |
-| 本层 `runLeyline` | `{ status: "done" }`；另有 `{ status: "resinExhausted" }`、`{ status: "failed", error }` |
+| 本层 `runLeyline` | `{ status: "done" }`；`{ status: "failed", error }`；`resinExhausted` **TODO 待调整**（豁免已注释，暂不产生） |
 
 ### 幽境 `AutoStygianOnslaughtParam`
 
@@ -111,15 +163,15 @@
 
 | 本体字段 | 说明 | 值 |
 |---|---|---|
-| `BossNum` | 第几场 | `params.boss` |
-| `FightTeamName` | 战斗队伍名；空串 = 不切队 | `opts.combatTeam` |
-| `SpecifyResinUse` | 是否按指定次数领奖；幽境恒为耗尽，交给本体实时读树脂 | `false` |
-| `OriginalResinUseCount` | 不分档位的原粹领奖次数 | `0` |
-| `CondensedResinUseCount` | 浓缩树脂领奖次数 | `0` |
-| `TransientResinUseCount` | 须臾树脂领奖次数 | `0` |
-| `FragileResinUseCount` | 脆弱树脂领奖次数 | `0` |
-| `AutoArtifactSalvage` | 结束后是否自动分解圣遗物 | `opts.salvage` |
-| `CombatScriptBagPath` | 战斗脚本包路径；`SetCombatStrategyPath()` 无返回值，路径由它自己写入 | `opts.strategy` 有值 → 调用 `SetCombatStrategyPath()` |
+| `BossNum` | 第几场 | 个人配置 `params.boss` |
+| `FightTeamName` | 战斗队伍名；空串 = 不切队 | 个人配置 `opts.combatTeam` |
+| `SpecifyResinUse` | 是否按指定次数领奖；幽境恒为耗尽，交给本体实时读树脂 | ACP 固定设置 `false` |
+| `OriginalResinUseCount` | 不分档位的原粹领奖次数 | ACP 固定设置 `0` |
+| `CondensedResinUseCount` | 浓缩树脂领奖次数 | ACP 固定设置 `0` |
+| `TransientResinUseCount` | 须臾树脂领奖次数 | ACP 固定设置 `0` |
+| `FragileResinUseCount` | 脆弱树脂领奖次数 | ACP 固定设置 `0` |
+| `AutoArtifactSalvage` | 结束后是否自动分解圣遗物 | 个人配置 `opts.salvage` |
+| `CombatScriptBagPath` | 战斗脚本包**绝对路径**；`SetCombatStrategyPath(纯名)` 无返回值，路径由它自己写入 | 个人配置 `opts.strategy` 有值 → `SetCombatStrategyPath(纯名)` |
 
 幽境参数没有 `MaxArtifactStar` 字段，分解星级跟本体全局设置走，本层不写。
 
@@ -128,4 +180,4 @@
 | 来源 | 返回 |
 |---|---|
 | 本体 `runAutoStygianOnslaughtTask(p)` | 无返回值 |
-| 本层 `runStygian` | `{ status: "done" }`；另有 `{ status: "resinExhausted" }`、`{ status: "failed", error }` |
+| 本层 `runStygian` | `{ status: "done" }`；`{ status: "failed", error }`；`resinExhausted` **TODO 待调整**（豁免已注释，暂不产生） |

@@ -4,16 +4,16 @@
  */
 
 import { pick } from "./schedule.js";
-import { createLogger } from "./log.js";
+import { createLogger, section } from "./log.js";
 import { DAY_CN } from "./report.js";
-import { runDomain, runLeyline, runStygian } from "./tasks.js";
+import { runDomain, runGuide, runLeyline, runStygian } from "./tasks.js";
 
-const actLog = createLogger("自动战斗");
+const actLog = createLogger();
 
 /** 原粹够 20 一轮；不够时看浓缩 */
 const RESIN_MIN = 20;
 
-/** 双倍一次的原粹消耗，用来折算打了几次 */
+/** 双倍一次的原粹消耗，用来计数打了几次 */
 const COST_PER_ROUND = 20;
 
 /**
@@ -24,42 +24,74 @@ const COST_PER_ROUND = 20;
  */
 export async function runDay(ctx, readResin) {
   const { account, options } = ctx.snapshot;
-  actLog.info(`阶段：执行日型 ${DAY_CN[ctx.dayType] || ctx.dayType}，双倍 ${ctx.rounds} 次`);
+  section(DAY_CN[ctx.dayType]);
 
-  if (ctx.dayType === "leyline") {
+  if (ctx.dayType === "guide") {
+    await runGuideDay(ctx, account, options, readResin);
+    return;
+  }
+  await runBaseDay(ctx, account, options, readResin, ctx.dayType);
+}
+
+/** 原日型执行：双倍段与日常 */
+async function runBaseDay(ctx, account, options, readResin, dayType) {
+  if (dayType === "leyline") {
     if (account.leyline) {
-      actLog.info(`阶段：双倍 地脉 ${account.leyline.country} / ${account.leyline.type} ×${ctx.rounds}`);
+      actLog.info(`[双倍] 地脉 ${account.leyline.country} / ${account.leyline.type} ×${ctx.rounds}`);
       await doubleLeyline(ctx, account);
       await countDoubles(ctx, readResin);
     } else {
-      actLog.info("阶段：没有配置地脉移涌，跳过双倍");
+      actLog.info("[双倍] 未配置地脉移涌，跳过");
     }
-  } else if (ctx.dayType === "artifact") {
+  } else if (dayType === "artifact") {
     if (account.artifact) {
-      actLog.info(`阶段：双倍 祝圣 ${account.artifact.domain} ×${ctx.rounds}`);
+      actLog.info(`[双倍] 祝圣 ${account.artifact.domain} ×${ctx.rounds}`);
       await doubleArtifact(ctx, account);
       await countDoubles(ctx, readResin);
     } else {
-      actLog.info("阶段：没有配置祝圣移涌，跳过双倍");
+      actLog.info("[双倍] 未配置祝圣移涌，跳过");
     }
-  } else if (ctx.dayType === "material") {
+  } else if (dayType === "material") {
     await doubleMaterial(ctx, account, options);
     await countDoubles(ctx, readResin);
-  } else if (ctx.dayType === "stygian" && !(account.stygian.materials && firstMaterial(account, options, ctx))) {
-    actLog.info(`阶段：幽境 第 ${account.stygian.boss} 场`);
+  } else if (dayType === "stygian" && !(account.stygian.materials && firstMaterial(account, options, ctx))) {
     await stygianOnce(ctx, account);
     const pack = await readResin(true, true, true, true);
     if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
-    if (confirmedLow(pack)) {
-      actLog.info("阶段：幽境后树脂确认不足，收尾");
-      return;
-    }
-    actLog.info("阶段：幽境后树脂可继续，进入备选");
+    if (confirmedLow(pack)) return;
     await fallback(ctx, account);
     return;
   }
 
   await daily(ctx, account, options, readResin);
+}
+
+// =====  培养指南  =====
+
+async function runGuideDay(ctx, account, options, readResin) {
+  const base = ctx.baseDayType;
+  const result = await runTask(ctx, "培养指南", "按提升指南", 0, () =>
+    runGuide({ preference: account.plan.preference }, execOpts(account)));
+
+  if (result.status !== "done") {
+    if (await resinLow(ctx, readResin)) return;
+    actLog.info(`[回退] 培养指南失败，按原日型 ${DAY_CN[base]} 继续`);
+    await runBaseDay(ctx, account, options, readResin, base);
+    return;
+  }
+
+  if (base === "material") {
+    const pack = await countDoubles(ctx, readResin);
+    if (confirmedLow(pack)) return;
+  } else {
+    if (base !== "normal") {
+      ctx.failed.push({ label: DAY_CN[base], error: "被培养指南覆盖" });
+      actLog.warn(`[覆盖] ${DAY_CN[base]} 未执行`);
+    }
+    if (await resinLow(ctx, readResin)) return;
+  }
+
+  await fallback(ctx, account);
 }
 
 // =====  双倍  =====
@@ -79,21 +111,21 @@ async function doubleArtifact(ctx, account) {
 async function doubleMaterial(ctx, account, options) {
   const first = firstMaterial(account, options, ctx);
   if (first) {
-    actLog.info(`阶段：双倍 盛材（材料清单）${first.domain}`);
+    actLog.info(`[双倍] 材料清单 ${first.domain} ×${ctx.rounds}`);
     await doubleMaterialTarget(ctx, account, first);
     return;
   }
   if (!account.material) {
-    actLog.info("阶段：双倍 盛材不可执行，跳过");
+    actLog.info("[双倍] 盛材不可执行，跳过");
     return;
   }
   const material = account.material;
   const target = pick(options, material.domain, material.material, ctx);
   if (!target.canRun) {
-    actLog.info("阶段：双倍 盛材不可执行，跳过");
+    actLog.info("[双倍] 盛材不可执行，跳过");
     return;
   }
-  actLog.info(`阶段：双倍 盛材（单条配置）${material.domain}`);
+  actLog.info(`[双倍] 单条配置 ${material.domain} ×${ctx.rounds}`);
   await doubleMaterialTarget(ctx, account, { domain: material.domain, group: target.group, fight: material.fight });
 }
 
@@ -104,19 +136,20 @@ async function doubleMaterialTarget(ctx, account, target) {
 
 // =====  双倍次数  =====
 
-/** 双倍只放原粹 20 档，打完读原粹 + 浓缩：原粹差折算打了几次，用来确认次数用完没有 */
+/** 双倍只放原粹 20 档；打完读原粹与浓缩，按原粹差计数；返回该读数 */
 async function countDoubles(ctx, readResin) {
   const pack = await readResin(true, true, false, false);
   if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
   ctx.resin.after = pack.original;
   if (ctx.resin.before === null || pack.original === null) {
     ctx.doubles.done = null;
-    actLog.info("阶段：双倍折算失败（读数缺失），次数未知");
-    return;
+    actLog.info("[计数] 读数缺失，次数未知");
+    return pack;
   }
   const used = Math.round((ctx.resin.before - pack.original) / COST_PER_ROUND);
   ctx.doubles.done = Math.max(0, Math.min(ctx.rounds, used));
-  actLog.info(`阶段：双倍折算 ${ctx.doubles.done}/${ctx.rounds}（原粹 ${ctx.resin.before} → ${pack.original}）`);
+  actLog.info(`[计数] ${ctx.doubles.done}/${ctx.rounds}（原粹 ${ctx.resin.before} → ${pack.original}）`);
+  return pack;
 }
 
 // =====  日常阶段  =====
@@ -124,7 +157,7 @@ async function countDoubles(ctx, readResin) {
 async function daily(ctx, account, options, readResin) {
   const material = firstMaterial(account, options, ctx);
   if (material) {
-    actLog.info(`阶段：日常 材料清单 ${material.domain}`);
+    actLog.info(`[日常] 材料清单 ${material.domain}`);
     await runTask(ctx, "日常", material.domain, 0, () =>
       runDomain({ domain: material.domain, pick: material.group }, execOpts(account, material.fight)));
     return;
@@ -132,29 +165,25 @@ async function daily(ctx, account, options, readResin) {
 
   const entry = rotationEntry(account, ctx.snapshot.state.played);
   if (!entry) {
-    actLog.info("阶段：日常没有可执行的轮换条目，收尾");
+    actLog.info("[日常] 无轮换条目，收尾");
     return;
   }
 
   if (entry.kind === "artifact") {
-    actLog.info(`阶段：日常 轮换（圣遗物）${entry.domain}`);
+    actLog.info(`[日常] 轮换（圣遗物）${entry.domain}`);
     const result = await runTask(ctx, "日常", entry.domain, 0, () =>
       runDomain({ domain: entry.domain }, execOpts(account, entry.fight)));
     if (result.status === "done") ctx.snapshot.state.played.push(entry);
     return;
   }
 
-  actLog.info(`阶段：日常 轮换（${entry.country} / ${entry.type}）`);
+  actLog.info(`[日常] 轮换（${entry.country} / ${entry.type}）`);
   const result = await runTask(ctx, "日常", `${entry.country} / ${entry.type}`, 0, () =>
     runLeyline({ flower: entry.type, country: entry.country }, execOpts(account, entry.fight)));
   if (result.status === "done") ctx.snapshot.state.played.push(entry);
   const pack = await readResin(true, true, true, true);
   if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
-  if (confirmedLow(pack)) {
-    actLog.info("阶段：日常后树脂确认不足，收尾");
-    return;
-  }
-  actLog.info("阶段：日常后树脂可继续，进入备选");
+  if (confirmedLow(pack)) return;
   await fallback(ctx, account);
 }
 
@@ -169,15 +198,15 @@ async function stygianOnce(ctx, account) {
 
 async function fallback(ctx, account) {
   if (!account.fallback) {
-    actLog.info("阶段：没有配置备选副本，跳过");
+    actLog.info("[备选] 未配置，跳过");
     return;
   }
-  actLog.info(`阶段：备选 ${account.fallback.domain}`);
+  actLog.info(`[备选] ${account.fallback.domain}`);
   await runTask(ctx, "备选副本", account.fallback.domain, 0, () =>
     runDomain({ domain: account.fallback.domain }, execOpts(account, account.fallback.fight)));
 }
 
-// =====  折算  =====
+// =====  辅助  =====
 
 /** Materials 里第一条能打的材料本；全不可打给 null */
 function firstMaterial(account, options, day) {
@@ -220,16 +249,16 @@ function execOpts(account, fight) {
 
 /** 执行一个任务：完成进 runs，失败进 failed；结果原样返回给调用方判后续 */
 async function runTask(ctx, tag, label, rounds, call) {
-  actLog.info(`任务：${tag} ${label} 开始`);
+  actLog.info(`[任务] ${tag} ${label} 开始`);
   const result = await call();
   if (result.status === "done") {
     ctx.runs.push({ tag, label, rounds });
-    actLog.info(`任务：${tag} ${label} 完成`);
+    actLog.info(`[任务] ${tag} ${label} 完成`);
   } else if (result.status === "failed") {
     ctx.failed.push({ label, error: result.error });
-    actLog.error(`任务：${tag} ${label} 失败 ${result.error}`);
+    actLog.error(`[任务] ${tag} ${label} 失败 ${result.error}`);
   } else {
-    actLog.info(`任务：${tag} ${label} 树脂不足，本体未开打`);
+    actLog.info(`[任务] ${tag} ${label} 树脂不足，本体未开打`);
   }
   return result;
 }
@@ -237,4 +266,11 @@ async function runTask(ctx, tag, label, rounds, call) {
 /** 确认不够才停：原粹读到且 < 20、浓缩读到且为 0；任一没读到都当无法确认，继续打 */
 function confirmedLow(pack) {
   return pack.original !== null && pack.original < RESIN_MIN && pack.condensed === 0;
+}
+
+/** 读原粹与浓缩并判是否耗尽；读取失败记一条 failed */
+async function resinLow(ctx, readResin) {
+  const pack = await readResin(true, true, false, false);
+  if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
+  return confirmedLow(pack);
 }

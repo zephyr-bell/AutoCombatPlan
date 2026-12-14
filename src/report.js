@@ -10,6 +10,7 @@ export const DAY_CN = {
   artifact: "祝圣移涌",
   stygian: "幽境危战",
   normal: "日常",
+  guide: "培养指南",
 };
 
 /** 双倍日型：只有这三天带「双倍」次数 */
@@ -58,11 +59,12 @@ function identity(ctx) {
   return name ? `${name}：${ctx.snapshot.uid}` : ctx.snapshot.uid;
 }
 
-/** 日型行：只有双倍日型带「双倍 done/total」；树脂不可执行时还没判日型，整行不出 */
+/** 日型行：双倍日型带「双倍 done/total」；培养指南接手盛材日同样带双倍；树脂不足未判日型时整行不出 */
 function dayLine(ctx) {
   if (!ctx.today) return "";
-  const day = `${DAY_CN[ctx.dayType]}（${WEEK_CN[ctx.today.index]}）`;
-  return DOUBLE_DAYS.includes(ctx.dayType) ? `${day}：双倍 ${num(ctx.doubles.done)}/${num(ctx.doubles.total)}` : day;
+  const name = ctx.baseDayType === "material" ? `${DAY_CN.guide}（${DAY_CN.material}）` : DAY_CN[ctx.dayType];
+  const day = `${name}（${WEEK_CN[ctx.today.index]}）`;
+  return DOUBLE_DAYS.includes(ctx.dayType) || ctx.baseDayType === "material" ? `${day}：双倍 ${num(ctx.doubles.done)}/${num(ctx.doubles.total)}` : day;
 }
 
 /** 四项两行；须臾数量没读到时天数也不括 */

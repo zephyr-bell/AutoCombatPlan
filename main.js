@@ -5,8 +5,9 @@
 
 import { loadSnapshot, savePlayed } from "./src/config.js";
 import { resolveDay } from "./src/gameclock.js";
+import { checkGuide } from "./src/guideCheck.js";
 import { openPanel } from "./src/htmlmask/index.js";
-import { createLogger } from "./src/log.js";
+import { createLogger, section } from "./src/log.js";
 import { runProbe } from "./src/probe.js";
 import { DAY_CN, isFailed, render } from "./src/report.js";
 import { readResin } from "./src/resinReader/index.js";
@@ -22,7 +23,7 @@ const RESIN_MIN = 20;
 /** ctx.today.index 0 周日 … 6 周六 */
 const WEEK_CN = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-const actLog = createLogger("自动战斗");
+const actLog = createLogger();
 
 // =====  模式分发  =====
 
@@ -36,7 +37,7 @@ const actLog = createLogger("自动战斗");
     try {
       await openPanel();
     } catch (e) {
-      actLog.error(`面板打开失败：${errText(e)}`);
+      actLog.error(`[面板] 打开失败：${errText(e)}`);
     }
     return;
   }
@@ -44,15 +45,16 @@ const actLog = createLogger("自动战斗");
     try {
       runProbe();
     } catch (e) {
-      actLog.error(`探针失败：${errText(e)}`);
+      actLog.error(`[面板] 探针失败：${errText(e)}`);
     }
     return;
   }
   if (mode !== MODE_RUN) {
-    actLog.info(`当前模式「${mode}」，不做任何事`);
+    actLog.info(`[开始] 当前模式「${mode}」，不做任何事`);
     return;
   }
-  actLog.info(`开始执行：模式「${mode}」`);
+  section("主链");
+  actLog.info(`[开始] 模式「${mode}」`);
   await runToday();
 })();
 
@@ -60,13 +62,14 @@ const actLog = createLogger("自动战斗");
 
 /** 读盘 → 检测树脂 → 读取日型 → 执行日型程序 → 收尾；读盘中止只发通知 */
 async function runToday() {
-  actLog.info("主链：开始读盘");
+  actLog.info("[读盘] 开始");
   const ctx = {
     startedAt: Date.now(),
     snapshot: null,
     version: "",
     today: null,
     dayType: "",
+    baseDayType: "",
     allOpen: false,
     rounds: 0,
     bosses: [],
@@ -81,81 +84,95 @@ async function runToday() {
     ctx.snapshot = loadSnapshot();
   } catch (e) {
     ctx.aborted = errText(e);
-    actLog.error(`主链：读盘失败 ${ctx.aborted}`);
+    actLog.error(`[读盘] 失败 ${ctx.aborted}`);
     return notify(ctx);
   }
-  actLog.info(`主链：读盘完成 uid ${ctx.snapshot.uid}，昵称 ${ctx.snapshot.account.name || "（空）"}，本轮已打 ${ctx.snapshot.state.played.length} 条`);
+  actLog.info(`[读盘] uid ${ctx.snapshot.uid}，昵称 ${ctx.snapshot.account.name || "（空）"}，本轮已打 ${ctx.snapshot.state.played.length} 条`);
 
   // 检测树脂：确认原粹不够 20 且没有浓缩，今天没有可做的事；读不到按未知继续
-  actLog.info("主链：1/4 检测树脂");
   const first = await readResin(true, true, true, true);
-  actLog.info(`主链：树脂 ${first.message}`);
+  actLog.info(`[树脂] ${first.message}`);
   ctx.resin.before = first.original;
   ctx.resin.full = first; // 后面的日志用：失败也留一份「未知」
   if (!first.stats.success) ctx.failed.push({ label: "树脂读取", error: first.stats.reason });
   if (first.original !== null && first.original < RESIN_MIN && first.condensed === 0) {
-    actLog.info(`主链：树脂不足（原粹 ${first.original}，无浓缩），今天不执行`);
+    actLog.info(`[树脂] 不足（原粹 ${first.original}，无浓缩），今天不执行`);
     return finish(ctx);
   }
-  if (!first.stats.success) actLog.warn(`主链：树脂读取失败（${first.stats.reason}），按未知继续`);
+  if (!first.stats.success) actLog.warn(`[树脂] 读取失败（${first.stats.reason}），按未知继续`);
 
   // 读取日型
-  actLog.info("主链：2/4 读取日型");
   try {
     Object.assign(ctx, resolveDay(ctx.snapshot));
   } catch (e) {
     ctx.aborted = errText(e);
-    actLog.error(`主链：读取日型失败 ${ctx.aborted}`);
+    actLog.error(`[日型] 读取失败 ${ctx.aborted}`);
     return finish(ctx);
   }
   ctx.doubles.total = ctx.rounds;
-  actLog.info(`主链：日型 ${DAY_CN[ctx.dayType] || ctx.dayType}，${ctx.today.date}（${WEEK_CN[ctx.today.index]}），版本 ${ctx.version}，双倍 ${ctx.rounds} 次，全开 ${ctx.allOpen ? "是" : "否"}`);
+  actLog.info(`[日型] ${DAY_CN[ctx.dayType]}，${ctx.today.date}（${WEEK_CN[ctx.today.index]}），版本 ${ctx.version}，双倍 ${ctx.rounds} 次，全开 ${ctx.allOpen ? "是" : "否"}`);
+
+  // 培养指南：勾选则检查提升指南，有目标时改为 guide 日型并记住原日型
+  if (ctx.snapshot.account.plan.on) {
+    let check;
+    try {
+      check = await checkGuide();
+    } catch (e) {
+      ctx.aborted = errText(e);
+      actLog.error(`[检查] 失败 ${ctx.aborted}`);
+      return finish(ctx);
+    }
+    if (check.success) {
+      ctx.baseDayType = ctx.dayType;
+      ctx.dayType = "guide";
+      actLog.info(`[切换] ${DAY_CN[ctx.baseDayType]} → 培养指南`);
+    }
+  }
 
   // 执行日型程序
-  actLog.info("主链：3/4 执行日型程序");
   // 任务层逃逸的异常（如游戏未就绪时参数构造失败）记一条失败，仍走收尾通知
   try {
     await runDay(ctx, readResin);
   } catch (e) {
     ctx.failed.push({ label: "执行", error: errText(e) });
-    actLog.error(`主链：执行异常 ${errText(e)}`);
+    actLog.error(`[执行] 异常 ${errText(e)}`);
   }
-  actLog.info(`主链：执行完成，成功 ${ctx.runs.length} 项，失败 ${ctx.failed.length} 项`);
+  actLog.info(`[执行] 完成，成功 ${ctx.runs.length} 项，失败 ${ctx.failed.length} 项`);
 
   // 收尾
-  actLog.info("主链：4/4 收尾");
   await finish(ctx);
 }
 
 /** 收尾：回主界面 → 树脂终点读数 → 写 played → 通知 */
 async function finish(ctx) {
-  actLog.info(`收尾：回主界面（本轮成功 ${ctx.runs.length} 项，失败 ${ctx.failed.length} 项）`);
+  section("收尾");
+  actLog.info(`[主界面] 本轮成功 ${ctx.runs.length} 项，失败 ${ctx.failed.length} 项`);
   try {
     await genshin.returnMainUi();
   } catch (e) {
-    actLog.warn(`收尾：回主界面失败（不影响结果）${errText(e)}`);
+    actLog.warn(`[主界面] 返回失败（不影响结果）${errText(e)}`);
   }
 
   if (ctx.runs.length > 0) {
     const pack = await readResin(true, true, true, true);
-    actLog.info(`收尾：树脂终点 ${pack.message}`);
+    actLog.info(`[树脂] ${pack.message}`);
     ctx.resin.full = pack;
     ctx.resin.after = pack.original;
     if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
   } else {
-    actLog.info("收尾：本轮没有执行任何任务，跳过树脂终点读取");
+    actLog.info("[树脂] 本轮没有执行任何任务，跳过终点读取");
   }
 
   try {
     savePlayed(ctx.snapshot.state.played);
-    actLog.info(`收尾：played 已写盘，共 ${ctx.snapshot.state.played.length} 条`);
+    actLog.info(`[存档] played 已写盘，共 ${ctx.snapshot.state.played.length} 条`);
   } catch (e) {
     ctx.failed.push({ label: "轮换状态", error: errText(e) });
   }
 
-  actLog.info(`收尾：${isFailed(ctx) ? "有失败，发错误通知" : "无失败，发正常通知"}`);
+  actLog.info(`[通知] ${isFailed(ctx) ? "有失败，发错误通知" : "无失败，发正常通知"}`);
   notify(ctx);
-  actLog.info(`收尾：本次耗时 ${Math.round((Date.now() - ctx.startedAt) / 1000)} 秒`);
+  actLog.info(`[耗时] ${Math.round((Date.now() - ctx.startedAt) / 1000)} 秒`);
 }
 
 /** 发通知：有失败或中止走 error，否则 send；发送失败只记日志 */
@@ -163,7 +180,7 @@ function notify(ctx) {
   const text = render(ctx);
   try {
     if (typeof notification === "undefined" || !notification) {
-      actLog.warn(`通知组件不可用，跳过发送\n${text}`);
+      actLog.warn(`[通知] 组件不可用，跳过发送\n${text}`);
       return;
     }
     if (isFailed(ctx)) {
@@ -173,7 +190,7 @@ function notify(ctx) {
       notification.send(text);
     }
   } catch (e) {
-    actLog.error(`通知发送失败（不影响结果）：${errText(e)}\n${text}`);
+    actLog.error(`[通知] 发送失败（不影响结果）：${errText(e)}\n${text}`);
   }
 }
 
@@ -195,16 +212,16 @@ function syncUidOptions() {
   try {
     form = JSON.parse(file.readTextSync("settings.json"));
   } catch (e) {
-    actLog.warn(`设置页读取失败，跳过 UID 下拉同步：${errText(e)}`);
+    actLog.warn(`[设置] 读取失败，跳过 UID 下拉同步：${errText(e)}`);
     return;
   }
   if (!Array.isArray(form)) {
-    actLog.warn("设置页不是数组，跳过 UID 下拉同步");
+    actLog.warn("[设置] 不是数组，跳过 UID 下拉同步");
     return;
   }
   const item = form.find((x) => x && x.name === "uid");
   if (!item) {
-    actLog.warn("设置页里没有 uid 这一项，跳过 UID 下拉同步");
+    actLog.warn("[设置] 没有 uid 项，跳过 UID 下拉同步");
     return;
   }
   const same = item.type === "select"
@@ -218,10 +235,10 @@ function syncUidOptions() {
   item.default = order[0];
   try {
     if (file.writeTextSync("settings.json", JSON.stringify(form, null, 2) + "\n", false) === false) {
-      actLog.warn("设置页写入失败，UID 下拉下次再同步");
+      actLog.warn("[设置] 写入失败，UID 下拉下次再同步");
     }
   } catch (e) {
-    actLog.warn(`设置页写入失败，UID 下拉下次再同步：${errText(e)}`);
+    actLog.warn(`[设置] 写入失败，UID 下拉下次再同步：${errText(e)}`);
   }
 }
 
@@ -235,7 +252,7 @@ function accountsUnderConfig() {
       if (hit) out.push(hit[1]);
     }
   } catch (e) {
-    actLog.warn(`读取账号目录失败：${errText(e)}`);
+    actLog.warn(`[设置] 读取账号目录失败：${errText(e)}`);
   }
   out.sort();
   return out;
