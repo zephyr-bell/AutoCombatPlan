@@ -42,61 +42,6 @@ import { createLogger } from "./log.js";
 
 const actLog = createLogger("自动战斗");
 
-/** 手动改 true：三个入口只打印构造出的参数、不调本体；日常链路自测用，平时必须是 false */
-const PROBE = false;
-
-/** 探针要打印的字段路径，与 `docs/rules.md` 的三张本体字段表一一对应 */
-const DOMAIN_FIELDS = [
-  "DomainName", "PartyName", "DomainRoundNum", "SundaySelectedValue",
-  "SpecifyResinUse", "OriginalResin20UseCount", "OriginalResin40UseCount",
-  "OriginalResinUseCount", "CondensedResinUseCount", "TransientResinUseCount",
-  "FragileResinUseCount", "AutoArtifactSalvage", "MaxArtifactStar",
-  "RewardRecognitionEnabled", "CombatStrategyPath",
-];
-const LEYLINE_FIELDS = [
-  "Country", "LeyLineOutcropType", "Team", "FriendshipTeam",
-  "IsResinExhaustionMode", "Count", "OpenModeCountMin", "UseFragileResin",
-  "UseTransientResin", "FightConfig.StrategyName",
-];
-const STYGIAN_FIELDS = [
-  "BossNum", "FightTeamName", "AutoArtifactSalvage", "SpecifyResinUse",
-  "OriginalResinUseCount", "CondensedResinUseCount", "TransientResinUseCount",
-  "FragileResinUseCount", "CombatScriptBagPath",
-];
-
-/** 值 → 一行文本，宿主对象读不出来时给个占位 */
-function formatValue(v) {
-  try {
-    return JSON.stringify(v);
-  } catch (e) {
-    return String(v);
-  }
-}
-
-/**
- * 探针：打印参数对象上的字段值。
- *
- * @param {string} label 类型名（秘境 / 地脉 / 幽境），只用于日志
- * @param {object} p 本体参数对象
- * @param {string[]} fields 字段路径，带 `.` 的按层取
- * @returns {void} 只写日志
- */
-function probeDump(label, p, fields) {
-  let ok = 0;
-  let err = 0;
-  for (const path of fields) {
-    try {
-      const value = path.split(".").reduce((o, k) => o[k], p);
-      actLog.info(`[探针] ${label}.${path} = ${formatValue(value)}`);
-      ok += 1;
-    } catch (e) {
-      actLog.info(`[探针] ${label}.${path} 读不到：${errText(e)}`);
-      err += 1;
-    }
-  }
-  actLog.info(`[探针] ${label} 汇总：读到 ${ok} 项，读不到 ${err} 项`);
-}
-
 /**
  * 异常 → 一行文本，供日志与失败结果共用。
  *
@@ -105,6 +50,34 @@ function probeDump(label, p, fields) {
  */
 function errText(e) {
   return e && e.message ? e.message : String(e);
+}
+
+/**
+ * 策略值 → 策略名：去掉 `.txt`，本体自己拼 `<name>.txt`。
+ */
+function parseStrategy(v) {
+  return v.replace(/\.txt$/i, "");
+}
+
+/**
+ * 秘境：策略值 → `CombatStrategyPath`。
+ */
+function domainStrategyPath(p, strategy) {
+  const name = parseStrategy(strategy);
+  const path = p.SetCombatStrategyPath(name);
+  actLog.info(`秘境：策略「${name}」→ ${path}`);
+  return path;
+}
+
+/**
+ * 幽境：策略值 → `CombatScriptBagPath`。
+ */
+function stygianStrategyPath(p, strategy) {
+  const name = parseStrategy(strategy);
+  p.SetCombatStrategyPath(name);
+  const path = p.CombatScriptBagPath;
+  actLog.info(`幽境：策略「${name}」→ ${path}`);
+  return path;
 }
 
 /**
@@ -159,7 +132,7 @@ function fail(label, e) {
  * @param {object} opts 账户侧透传项，字段见文件头 `opts`
  * @returns {object} 本体 `AutoDomainParam` 参数对象
  */
-function domainParam(params, opts) {
+export function domainParam(params, opts) {
   const p = new AutoDomainParam(); // 本体：秘境参数
 
   // 要算的都在这里算完，下面只逐条赋值
@@ -168,8 +141,6 @@ function domainParam(params, opts) {
 
   const team = opts.combatTeam || ""; // 队伍名称
   const pick = params.pick || p.SundaySelectedValue; // 周日选第几项（组号 1/2/3）
-  // 战斗策略路径：有策略就取绝对路径，否则沿用构造默认
-  const path = opts.strategy ? p.SetCombatStrategyPath(opts.strategy) : p.CombatStrategyPath;
 
   p.DomainName = params.domain; // 副本名称
   p.PartyName = team; // 队伍名称
@@ -178,7 +149,7 @@ function domainParam(params, opts) {
   p.AutoArtifactSalvage = opts.salvage; // 结束后自动分解圣遗物
   p.MaxArtifactStar = opts.maxStar; // 分解圣遗物最大星级
   p.RewardRecognitionEnabled = false; // 奖励名称识别
-  p.CombatStrategyPath = path; // 战斗策略路径
+  if (opts.strategy) p.CombatStrategyPath = domainStrategyPath(p, opts.strategy); // 战斗策略路径
 
   // 树脂：双倍日按次、只吃 20 档；耗尽日交给本体实时读树脂
   p.SpecifyResinUse = !!params.only20;
@@ -202,10 +173,6 @@ function domainParam(params, opts) {
  */
 export async function runDomain(params = {}, opts = {}) {
   const p = domainParam(params, opts);
-  if (PROBE) {
-    probeDump("秘境", p, DOMAIN_FIELDS);
-    return { status: "done" };
-  }
   const how = params.only20 ? `${p.DomainRoundNum} 轮` : "直至树脂耗尽";
   const resinText = params.only20 ? "只吃 20 档" : "耗尽（浓缩 → 原粹）";
 
@@ -228,7 +195,7 @@ export async function runDomain(params = {}, opts = {}) {
  * @param {object} opts 账户侧透传项，字段见文件头 `opts`
  * @returns {object} 本体 `AutoLeyLineOutcropParam` 参数对象
  */
-function leylineParam(params, opts) {
+export function leylineParam(params, opts) {
   const p = new AutoLeyLineOutcropParam(); // 本体：地脉参数
 
   // 要算的都在这里算完，下面只逐条赋值
@@ -251,24 +218,6 @@ function leylineParam(params, opts) {
 }
 
 /**
- * 战斗策略设定：临时覆盖全局策略跑一次本体，结束还原。
- *
- * @param {object} p 地脉参数对象；本体没有 SetCombatStrategyPath，只能改它身上的 `FightConfig`
- * @param {string} strategy 策略文件名，空 = 全局策略不动
- * @returns {Promise<void>} 本体无返回值
- */
-async function runLeylineTask(p, strategy) {
-  const fc = p.FightConfig; // 本体没有 SetCombatStrategyPath，只能临时改全局
-  const prev = fc.StrategyName;
-  try {
-    if (strategy) fc.StrategyName = strategy;
-    return await dispatcher.runAutoLeyLineOutcropTask(p); // 本体：地脉花
-  } finally {
-    if (strategy) fc.StrategyName = prev;
-  }
-}
-
-/**
  * 自动地脉花
  *
  * @param {object} params 地脉参数，字段见文件头 `params.leyline`
@@ -278,20 +227,26 @@ async function runLeylineTask(p, strategy) {
  */
 export async function runLeyline(params = {}, opts = {}) {
   const p = leylineParam(params, opts);
-  if (PROBE) {
-    probeDump("地脉", p, LEYLINE_FIELDS); // 策略覆盖在 runLeylineTask 里，这里读到的是全局值
-    return { status: "done" };
-  }
+  const fc = p.FightConfig; // 本体没有 SetCombatStrategyPath，只能临时改全局
+  const prev = fc.StrategyName;
+  const name = parseStrategy(opts.strategy);
   const how = params.only20 ? `${params.count} 次` : "打到树脂耗尽";
   const resinText = params.only20 ? "只吃 20 档" : "耗尽（浓缩 → 原粹）";
   const where = `${p.Country} / ${p.LeyLineOutcropType}`; // 地区 / 花型
 
   try {
+    // 策略先落到全局，结束统一还原
+    if (name) {
+      fc.StrategyName = name;
+      actLog.info(`地脉：策略「${name}」→ 全局 FightConfig`);
+    }
     actLog.info(`地脉：${where} ${how}，队伍「${p.Team}」，树脂 ${resinText}`);
-    await runLeylineTask(p, opts.strategy); // 调用地脉花
+    await dispatcher.runAutoLeyLineOutcropTask(p); // 本体：地脉花
     return finish("地脉");
   } catch (e) {
     return fail("地脉", e);
+  } finally {
+    if (name) fc.StrategyName = prev;
   }
 }
 
@@ -305,13 +260,13 @@ export async function runLeyline(params = {}, opts = {}) {
  * @param {object} opts 账户侧透传项，字段见文件头 `opts`
  * @returns {object} 本体 `AutoStygianOnslaughtParam` 参数对象
  */
-function stygianParam(params, opts) {
+export function stygianParam(params, opts) {
   const p = new AutoStygianOnslaughtParam(); // 本体：幽境参数
 
   // 要算的都在这里算完，下面只逐条赋值
   const team = opts.combatTeam || ""; // 战斗队伍
-  // 战斗脚本包路径：方法无返回值，路径由它自己写进 CombatScriptBagPath
-  if (opts.strategy) p.SetCombatStrategyPath(opts.strategy);
+  // 战斗脚本包路径：有策略才覆盖，空值保留构造默认
+  if (opts.strategy) p.CombatScriptBagPath = stygianStrategyPath(p, opts.strategy);
 
   p.BossNum = params.boss; // 第几场
   p.FightTeamName = team; // 战斗队伍
@@ -338,10 +293,6 @@ function stygianParam(params, opts) {
  */
 export async function runStygian(params = {}, opts = {}) {
   const p = stygianParam(params, opts);
-  if (PROBE) {
-    probeDump("幽境", p, STYGIAN_FIELDS);
-    return { status: "done" };
-  }
   try {
     actLog.info(`幽境：第 ${p.BossNum} 场，队伍「${p.FightTeamName}」，树脂 耗尽（浓缩 → 原粹）`);
     await dispatcher.runAutoStygianOnslaughtTask(p); // 本体：幽境危战
@@ -350,3 +301,4 @@ export async function runStygian(params = {}, opts = {}) {
     return fail("幽境", e);
   }
 }
+
