@@ -31,9 +31,13 @@ settings.mode =「直接运行」
         │
         ▼
   ② 判日型（src/gameclock.js）── 不在任何版本期 ──→ 收尾
-        │
+        │  account.plan.on 时做培养指南检查（src/guideCheck.js）：
+        │    能打 → 记 baseDayType = 原日型，日型改 guide；否则保持原日型
         ▼
   ③ 日型程序（src/stages.js）
+     ├─ 培养指南  runGuide ─ failed：读树脂，不够 → 收尾，够 → 跑原日型（双倍 → 日常）
+     │                      └ done：material 统计双倍次数；leyline / artifact / stygian 记 failed「被覆盖」
+     │                              读树脂，不够 → 收尾，够 → 备选
      ├─ 地脉移涌  双倍 runLeyline(only20, rounds) ─→ 统计双倍次数消耗 → 日常
      ├─ 盛材移涌  双倍 Materials 第一条可打，其次 material（盛材移涌秘境）兜底 → 统计双倍次数消耗 → 日常
      ├─ 祝圣移涌  双倍 runDomain(artifact, only20) ─→ 统计双倍次数消耗 → 日常
@@ -51,7 +55,7 @@ settings.mode =「直接运行」
               └─ leyline  ─→ runLeyline 耗尽 → 读四项 ─ 不够 → 收尾
                                                       └ 够   → 备选
 
-  备选  leyline 日常 / 幽境之后：account.fallback 有 → runDomain 耗尽；没有 → 跳过
+  备选  leyline 日常 / 幽境 / 培养指南之后：account.fallback 有 → runDomain 耗尽；没有 → 跳过
         → 收尾
 
   收尾  ├ 尝试回主界面（失败只记日志）
@@ -65,6 +69,8 @@ settings.mode =「直接运行」
 - 日型、双倍次数、全开、三场 BOSS 由 `src/gameclock.js` 按当前时刻算；`_global.json` 的 `activeVersion` 只给面板选，执行端不读。
 - 勾了「禁用日期判定」的项（`daily`）不看日期，`gameclock.js` 里直接算命中；三行移涌与幽境只勾一项由面板在数据上保证，执行端不再校验互斥。
 - 回主界面失败只记 warn，不中断；`readResin` 自己也要先回主界面，所以紧接着的读数会失败。
+- 培养指南是独立日型 `guide`，只跑炼武 / 精通：`plan.on` 且检查通过即接管当天，`done` 后走备选；原日型 `leyline / artifact / stygian` 记 failed「被培养指南覆盖」，`material` 只统计双倍次数。
+- 检查：命中「当前暂无可获取的培养素材」判不可打；否则全屏 OCR 匹配炼武 / 精通秘境名（3~4 字容 1 错字、5 字起容 2 错字），最多 3 次。
 
 ## 去哪改
 
@@ -74,17 +80,18 @@ settings.mode =「直接运行」
 | 读盘、去空、补缺省、写 `played` | `src/config.js` |
 | 游戏日（04:00 换日）、日型、双倍次数、全开、BOSS | `src/gameclock.js` |
 | 材料可打、材料 → 组号折算 | `src/schedule.js` |
-| 日型程序、日常阶段、备选副本 | `src/stages.js` |
-| 三个任务入口与本体参数 | `src/tasks.js` |
+| 日型程序、培养指南日、日常阶段、备选副本 | `src/stages.js` |
+| 培养指南检查（F1 → 提升指南 → OCR 匹配） | `src/guideCheck.js` |
+| 四个任务入口与本体参数 | `src/tasks.js` |
 | 树脂四项读数 | `src/resinReader/index.js` |
 | 通知文本 | `src/report.js` |
-| 日志前缀 | `src/log.js` |
+| 日志区段与行内前缀 | `src/log.js` |
 | 参数探针（`settings.mode =「参数探针」`） | `src/probe.js` |
 
 ## 五条注意
 
 - **读盘之后不再校验**：判断只做业务判定（键在不在、日期命中、`played` 是否已打）。缺什么回 json 改，别在下游补默认。
-- **双倍次数靠原粹差折算**：本体不返回打了几次，`stages.js` 打完读原粹 / 浓缩，按 `原粹差 / 20` 折算，读数缺失就记 `null`（通知里显示 `?`）。
+- **双倍次数靠原粹差计数**：本体不返回打了几次，`stages.js` 打完读原粹 / 浓缩，按 `原粹差 / 20` 计数，读数缺失就记 `null`（通知里显示 `?`）。
 - **树脂读不到 ≠ 树脂为 0**：只有「原粹读到且 < 20、浓缩读到且 = 0」才确认收尾；读不到按未知继续打。
 - **只有日常的轮换条目进 `played`**：备选副本不占轮换位、不进 `played`；`played` 整份只在收尾写一次。
 - **版本开点取 10:00，不取官方的 11:00**：开服可能提前，`gameclock.js` 从 10:00 就认新版本；别把它「改回」11:00。
@@ -93,7 +100,6 @@ settings.mode =「直接运行」
 
 - 游戏规则与本体字段：`docs/rules.md`
 - 面板：`docs/ui.md`
-- 三份文档怎么排：`docs/map.md`
 
 ## 不开游戏怎么验
 
@@ -103,4 +109,4 @@ settings.mode =「直接运行」
 
 ## 自检
 
-语法：`node --check` 要拷成 `.mjs` 再跑（ES 模块）；进 BGI 先用「参数探针」过一遍本体字段，再用「直接运行」跑一天，按日志区段 `── 主链 ──` / `── 日型 ──` / `── 收尾 ──` 与行前缀 `[双倍]`、`[任务]`、`[检查]`、`[树脂读取]` 看走到哪一步。
+语法：`node --check` 要拷成 `.mjs` 再跑（ES 模块）；进 BGI 先用「参数探针」过一遍本体字段，再用「直接运行」跑一天，按日志区段 `── 主链 ──` / `── <日型名> ──` / `── 收尾 ──` 与行前缀 `[双倍]`、`[任务]`、`[检查]`、`[树脂读取]` 看走到哪一步。

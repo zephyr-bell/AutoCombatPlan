@@ -54,7 +54,7 @@
 ## 相邻
 
 - 游戏规则与本体字段：`docs/rules.md`。
-- 执行端：`docs/exec.md`；文档地图：`docs/map.md`。
+- 执行端：`docs/exec.md`。
 - 代码风格：`docs/personal/style.md`；git 约定：`docs/personal/git.md`。
 
 ## 自检
