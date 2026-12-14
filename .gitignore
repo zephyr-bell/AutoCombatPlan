@@ -10,3 +10,11 @@ __pycache__/
 
 # 本机同步脚本，含明文凭据，不进仓库
 /sync.bat
+
+# 本地工作记录，不进仓库
+/.workbuddy/
+
+# 账号配置与轮换状态是本机数据，只有 _global.json 模板入仓
+/config/*.json
+!/config/_global.json
+/config/*.state.json
