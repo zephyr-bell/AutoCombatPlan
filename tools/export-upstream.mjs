@@ -5,7 +5,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,36 +30,17 @@ if (status) {
   process.exit(1);
 }
 
+const tracked = execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: ROOT, encoding: "utf8" });
+const files = tracked.split("\0").filter((file) => file && !EXCLUDES.some((p) => file === p || file.startsWith(`${p}/`)));
+
 const dest = path.join(jsDir, NAME);
-const tarFile = path.join(os.tmpdir(), `export-upstream-${process.pid}.tar`);
-
-const archiveArgs = [
-  "archive",
-  "HEAD",
-  "--format=tar",
-  `--output=${tarFile}`,
-  "--",
-  ".",
-  ...EXCLUDES.map((p) => `:(exclude)${p}`),
-];
-
-try {
-  execFileSync("git", archiveArgs, { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] });
-  fs.rmSync(dest, { recursive: true, force: true });
-  fs.mkdirSync(dest, { recursive: true });
-  execFileSync("tar", ["-xf", tarFile, "-C", dest], { stdio: "inherit" });
-} finally {
-  fs.rmSync(tarFile, { force: true });
+fs.rmSync(dest, { recursive: true, force: true });
+for (const file of files) {
+  const target = path.join(dest, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, file), target);
 }
 
 const entries = fs.readdirSync(dest, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-console.log(`\n已导出 ${countFiles(dest)} 个文件 → ${dest}`);
+console.log(`已导出 ${files.length} 个文件 → ${dest}`);
 for (const entry of entries) console.log(`  ${entry.name}${entry.isDirectory() ? "/" : ""}`);
-
-function countFiles(dir) {
-  let count = 0;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    count += entry.isDirectory() ? countFiles(path.join(dir, entry.name)) : 1;
-  }
-  return count;
-}
