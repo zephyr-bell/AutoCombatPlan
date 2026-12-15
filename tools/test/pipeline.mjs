@@ -1,6 +1,6 @@
 /**
  * pipeline.mjs — 完整通路测试：夹具 JSON → 读盘 → 判日型 → 执行日型 → 写 played → 通知输出。
- * 运行：node test/pipeline.mjs
+ * 运行：node tools/test/pipeline.mjs
  */
 
 import assert from "node:assert/strict";
@@ -8,8 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FIXTURES = path.join(ROOT, "test/fixtures");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "../..");
+const FIXTURES = path.join(HERE, "fixtures");
 const UID = "100000001";
 
 // =====  BGI 桩  =====

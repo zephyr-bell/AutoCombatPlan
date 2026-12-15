@@ -7,7 +7,7 @@
 | `docs/rules.md` | 游戏规则、排期、术语、本体三组字段 |
 | `docs/exec.md` | 执行端：读盘 → 检树脂 → 判日型（含培养指南检查）→ 跑日型程序 → 收尾，以及每个文件管哪块 |
 | `docs/ui.md` | 面板：三页界面 → 消息通道 → 路由 → 存储，写到哪几个 json |
-| `test/` | 完整通路测试：`pipeline.mjs` 与 `fixtures/` 场景夹具，不涉及 BGI 界面操作 |
+| `tools/test/` | 完整通路测试：`pipeline.mjs` 与 `fixtures/` 场景夹具，不涉及 BGI 界面操作 |
 
 ## 三者的关系
 
@@ -24,8 +24,8 @@
 
 ## 测试
 
-- 用户调用：`node test/pipeline.mjs`，以 `test/fixtures/` 下的正常配置为输入，模拟 BGI 边界跑完整执行通路，输出完整日志（`------{场景}------` 分割）。
-- AI 调用：`node test/pipeline.mjs | grep -E '^\[result\]|通过$'`（仅控制台看结果，不落文件）。
+- 用户调用：`node tools/test/pipeline.mjs`，以 `tools/test/fixtures/` 下的正常配置为输入，模拟 BGI 边界跑完整执行通路，输出完整日志（`------{场景}------` 分割）。
+- AI 调用：`node tools/test/pipeline.mjs | grep -E '^\[result\]|通过$'`（仅控制台看结果，不落文件）。
 - 夹具按场景分目录：`normal-short`（普通日轮换）、`double-material`（盛材移涌双倍日）、`stygian`（幽境危战与备选）。
 
 ## 个人约定
