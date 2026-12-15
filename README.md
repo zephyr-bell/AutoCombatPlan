@@ -1,14 +1,12 @@
 # 自动战斗计划
 
-按 UID 读取配置，依当日日型安排体力用途，跑完发一条通知。需 BetterGI 0.68.0 及以上。
-
 > 当前处于测试期，尚未稳定。
 
-## 每天做什么
+## 概述
 
-- 地脉移涌 / 盛材移涌 / 祝圣移涌：先吃完当日双倍次数（默认 3 次），剩余体力转日常。
-- 幽境危战：勾了「获取素材」且当天有可打的养成材料，就按日常打到底；否则按序号挑战幽境危战，余量交给备选副本。
-- 普通日：直接按日常消耗。
+- 每日自动判定日型（移涌 / 幽境危战 / 培养指南 / 普通日），
+- 依次安排双倍、日常与备选副本清空树脂，结束后写回进度并发一条通知。
+- 执行端只读配置，日期、活动与副本数据均由面板维护。
 
 ## 开始使用
 
@@ -63,6 +61,9 @@
 
 ## 源码
 
-配置面板是单个 HTML 遮罩（`assets/config.html`），它的完整可读源码在 `ui/` 目录：
+配置面板是单个 HTML 遮罩（`assets/config.html`），完整可读源码见 `ui/` 目录。
 
-https://github.com/zephyr-bell/AutoCombatPlan
+- 仓库：https://github.com/zephyr-bell/AutoCombatPlan
+- 面板源码：https://github.com/zephyr-bell/AutoCombatPlan/tree/main/ui
+- 文档：https://github.com/zephyr-bell/AutoCombatPlan/tree/main/docs
+- 执行流程图：https://github.com/zephyr-bell/AutoCombatPlan/blob/main/docs/exec.md#执行流程
