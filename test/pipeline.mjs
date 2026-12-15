@@ -39,7 +39,19 @@ globalThis.file = {
   },
 };
 
-globalThis.log = { info() {}, warn() {}, error() {} };
+let logs = [];
+
+globalThis.log = {
+  info(message) {
+    logs.push(`[INFO] ${message}`);
+  },
+  warn(message) {
+    logs.push(`[WARN] ${message}`);
+  },
+  error(message) {
+    logs.push(`[ERROR] ${message}`);
+  },
+};
 globalThis.genshin = { returnMainUi: async () => {} };
 globalThis.settings = { uid: UID, mode: "直接运行" };
 
@@ -157,6 +169,7 @@ async function fakeReadResin(original, condensed, transient, fragile) {
 
 async function runCase({ fixture, now, before, deductions }) {
   mountFixture(fixture);
+  logs = [];
   currentRun = {
     resin: { original: before, condensed: 0, transient: 1, fragile: 32, transientDays: 12 },
     deductions,
@@ -200,7 +213,7 @@ async function finish(ctx) {
     if (!pack.stats.success) ctx.failed.push({ label: "树脂读取", error: pack.stats.reason });
   }
   savePlayed(ctx.snapshot.state.played);
-  return { text: render(ctx), channel: isFailed(ctx) ? "error" : "send" };
+  return { text: render(ctx), channel: isFailed(ctx) ? "error" : "send", logs };
 }
 
 // =====  夹具用例  =====
@@ -261,14 +274,22 @@ const CASES = [
 
 let failed = 0;
 for (const item of CASES) {
+  console.log(`------${item.name}------`);
+  let result = null;
   try {
-    const result = await runCase(item);
+    result = await runCase(item);
+    for (const line of result.logs) console.log(line);
+    console.log(`[通知] 通道：${result.channel}`);
+    console.log(result.text);
     assert.equal(result.text, item.expected);
     assert.equal(result.channel, item.channel);
-    console.log(`PASS ${item.name}`);
+    console.log(`\n[result] PASS，${item.name}\n`);
   } catch (e) {
+    if (!result) {
+      for (const line of logs) console.log(line);
+    }
     failed++;
-    console.log(`FAIL ${item.name}\n${e.message}`);
+    console.log(`\n[result] FAIL，${item.name}\n${e.message}\n`);
   }
 }
 

@@ -24,7 +24,8 @@
 
 ## 测试
 
-- `node test/pipeline.mjs`：以 `test/fixtures/` 下的正常配置为输入，模拟 BGI 边界跑完整执行通路与通知输出。
+- 用户调用：`node test/pipeline.mjs`，以 `test/fixtures/` 下的正常配置为输入，模拟 BGI 边界跑完整执行通路，输出完整日志（`------{场景}------` 分割）。
+- AI 调用：`node test/pipeline.mjs | grep -E '^\[result\]|通过$'`（仅控制台看结果，不落文件）。
 - 夹具按场景分目录：`normal-short`（普通日轮换）、`double-material`（盛材移涌双倍日）、`stygian`（幽境危战与备选）。
 
 ## 个人约定
