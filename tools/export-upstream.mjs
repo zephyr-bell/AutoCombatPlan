@@ -18,9 +18,8 @@ if (!repo) {
   process.exit(1);
 }
 const upstream = path.resolve(repo);
-const jsDir = path.join(upstream, "repo", "js");
-if (!fs.existsSync(jsDir)) {
-  console.error(`找不到 ${jsDir}，路径不是 bettergi-scripts-list 仓库`);
+if (!fs.existsSync(path.join(upstream, ".git"))) {
+  console.error(`不是 git 仓库：${upstream}`);
   process.exit(1);
 }
 
@@ -33,7 +32,7 @@ if (status) {
 const tracked = execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: ROOT, encoding: "utf8" });
 const files = tracked.split("\0").filter((file) => file && !EXCLUDES.some((p) => file === p || file.startsWith(`${p}/`)));
 
-const dest = path.join(jsDir, NAME);
+const dest = path.join(upstream, "repo", "js", NAME);
 fs.rmSync(dest, { recursive: true, force: true });
 for (const file of files) {
   const target = path.join(dest, file);
