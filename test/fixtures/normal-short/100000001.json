@@ -1,0 +1,29 @@
+{
+  "name": "旅行者",
+  "teams": {
+    "global": {
+      "combat": "国家队",
+      "friendship": "",
+      "strategy": ""
+    }
+  },
+  "rotation": [
+    {
+      "kind": "artifact",
+      "domain": "山风的荆冕"
+    }
+  ],
+  "Materials": [],
+  "stygian": {
+    "boss": 1,
+    "materials": false
+  },
+  "salvage": {
+    "on": true,
+    "maxStar": 4
+  },
+  "plan": {
+    "on": false,
+    "preference": "moderate"
+  }
+}

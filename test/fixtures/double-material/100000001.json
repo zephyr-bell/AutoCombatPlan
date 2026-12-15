@@ -1,0 +1,34 @@
+{
+  "name": "旅行者",
+  "teams": {
+    "global": {
+      "combat": "国家队",
+      "friendship": "",
+      "strategy": ""
+    }
+  },
+  "rotation": [
+    {
+      "kind": "leyline",
+      "type": "藏金之花",
+      "country": "蒙德"
+    }
+  ],
+  "Materials": [],
+  "material": {
+    "domain": "太山府",
+    "material": "「黄金」的哲学"
+  },
+  "stygian": {
+    "boss": 1,
+    "materials": false
+  },
+  "salvage": {
+    "on": false,
+    "maxStar": 4
+  },
+  "plan": {
+    "on": false,
+    "preference": "moderate"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "旅行者",
+  "teams": {
+    "global": {
+      "combat": "国家队",
+      "friendship": "",
+      "strategy": ""
+    }
+  },
+  "rotation": [],
+  "Materials": [],
+  "stygian": {
+    "boss": 2,
+    "materials": false
+  },
+  "fallback": {
+    "domain": "铭记之谷"
+  },
+  "salvage": {
+    "on": false,
+    "maxStar": 4
+  },
+  "plan": {
+    "on": false,
+    "preference": "moderate"
+  }
+}
