@@ -128,9 +128,9 @@ function readName(uid) {
 }
 
 /**
- * 新建账号：只写 `{ uid, name }` 这一份最小文件，其余字段等账号页重新设计后再定。
+ * 新建账号：只写 `{ uid, name }`。
  * @//param/{string} uid 9 位纯数字 UID
- * @//param/{string} name 昵称；界面已补成缺省名，这里空串就空着写
+ * @//param/{string} name 昵称
  * @//returns/{{path: string, account: {uid: string, name: string}}}
  */
 export function createAccount(uid, name) {

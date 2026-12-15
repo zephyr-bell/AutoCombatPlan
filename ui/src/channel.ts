@@ -40,7 +40,7 @@ export interface AccountReply extends Reply {
   played?: RotationItem[] | null;
 }
 
-/** 新建账号回包：带落盘后的账号（昵称可能被脚本侧补成缺省名） */
+/** 新建账号回包：带落盘后的账号 */
 export interface CreateAccountReply extends Reply {
   account?: AccountMeta;
 }

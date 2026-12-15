@@ -351,7 +351,6 @@ const newAccountProblem = computed(() => {
   return "";
 });
 
-/** 昵称清空也照建，落盘时用缺省名 */
 const newAccountName = computed(() => draftName.value.trim() || TEXT.newAccount.nameDefault);
 
 function openNewAccount(): void {
@@ -991,10 +990,10 @@ function bossNamesOf(global: GlobalConfig, today: string): string[] {
           :key="a.uid"
           class="side-item acct"
           :class="{ on: a.uid === selectedUid }"
-          :title="`${a.name || a.uid} ${a.uid}`"
+          :title="`${a.name} ${a.uid}`"
           @click="selectAccount(a.uid)"
         >
-          <span class="acct-name">{{ a.name || a.uid }}</span>
+          <span class="acct-name">{{ a.name }}</span>
           <span class="acct-uid">{{ a.uid }}</span>
         </button>
         <div v-if="!accounts.length && !loading" class="dim pad">{{ TEXT.side.empty }}</div>
@@ -1008,7 +1007,7 @@ function bossNamesOf(global: GlobalConfig, today: string): string[] {
     <div v-else-if="failed" class="banner err">{{ TEXT.loadFailed }}{{ failed }}</div>
     <div v-else-if="cfg" class="page">
       <div class="vhead">
-        <b :style="{ fontSize: TEXT.header.size + 'px' }">{{ cfg.name?.trim() || cfg.uid }}</b>
+        <b :style="{ fontSize: TEXT.header.size + 'px' }">{{ cfg.name }}</b>
         <span class="badge" :style="{ fontSize: TEXT.header.size - TEXT.header.badgeDrop + 'px' }">{{ cfg.uid }}</span>
       </div>
 

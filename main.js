@@ -87,7 +87,7 @@ async function runToday() {
     actLog.error(`[读盘] 失败 ${ctx.aborted}`);
     return notify(ctx);
   }
-  actLog.info(`[读盘] uid ${ctx.snapshot.uid}，昵称 ${ctx.snapshot.account.name || "（空）"}，本轮已打 ${ctx.snapshot.state.played.length} 条`);
+  actLog.info(`[读盘] uid ${ctx.snapshot.uid}，昵称 ${ctx.snapshot.account.name}，本轮已打 ${ctx.snapshot.state.played.length} 条`);
 
   // 检测树脂：确认原粹不够 20 且没有浓缩，今天没有可做的事；读不到按未知继续
   const first = await readResin(true, true, true, true);

@@ -214,9 +214,6 @@ export const NOTIFY_CAPS = {
     condensed: 5
 };
 
-/** 设置里没填昵称时的缺省值 */
-export const FALLBACK_NICKNAME = "旅行者";
-
 /** 界面元素比例，只用于限定 OCR 搜索范围，不是点击坐标 */
 /** @type {Readonly<RatioTable>} */
 export const RATIO = {
@@ -578,21 +575,6 @@ export function parseTransientExpireDays(items) {
         return 0;
     }
     return null;
-}
-
-/**
- * 昵称：设置里填的名字，留空用缺省值。
- * @returns {string}
- */
-export function readNickname() {
-    const raw = (typeof settings !== "undefined" && settings) ? settings.nickname : null;
-    const name = (raw === null || raw === undefined) ? "" : String(raw).trim();
-    if (name.length > 0) {
-        resinLog.info(`当前昵称：${name}（来自设置）`);
-        return name;
-    }
-    resinLog.info(`当前昵称：${FALLBACK_NICKNAME}（设置里没填）`);
-    return FALLBACK_NICKNAME;
 }
 
 /**
