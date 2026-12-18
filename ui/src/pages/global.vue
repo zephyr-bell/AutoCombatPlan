@@ -11,7 +11,7 @@ import TaskRow from "../ui/TaskRow.vue";
 import Row from "../ui/Row.vue";
 import Cell from "../ui/Cell.vue";
 import Dialog from "../ui/Dialog.vue";
-import { request, type InitReply } from "../channel";
+import { request, type InitReply, type VersionState } from "../channel";
 import { SHELL_KEY } from "../shell";
 import type {
   DoubleId,
@@ -113,7 +113,8 @@ const global = shallowRef<GlobalConfig | null>(null);
 const sel = ref("");
 /** 当前编辑的版本；没有版本时为 null */
 const version = shallowRef<Version | null>(null);
-const today = ref("");
+/** 脚本侧判定的各版本状态，页面只读 */
+const versionStates = ref<Record<string, VersionState>>({});
 const loading = ref(true);
 const failed = ref("");
 /** 载入 / 上次保存时各版本的数据快照（键为版本号）：与它一致就不算改动 */
@@ -232,11 +233,11 @@ async function load(): Promise<void> {
     versionsSaved.value = Object.fromEntries(
       Object.entries(res.data.global.versions).map(([key, v]) => [key, JSON.stringify(v)])
     );
-    today.value = res.meta.today.date;
+    versionStates.value = res.meta.version.states;
     themeSaved.value = res.data.theme;
     // 主题存在 _global.json 里，由本页读出来交给外壳；切页后再进本页不会重读，未保存的切换不会被打回
     shell.applyTheme(res.data.theme);
-    const first = res.data.global.activeVersion || Object.keys(res.data.global.versions)[0] || "";
+    const first = res.meta.version.active || Object.keys(res.data.global.versions)[0] || "";
     if (first) select(first);
   } catch (e) {
     failed.value = (e as Error).message;
@@ -246,14 +247,9 @@ async function load(): Promise<void> {
 }
 
 // =====  左栏  =====
-/** 今日落在期内=启用，过了结束日=过期，其余（未开始 / 没填日期）=未启用 */
-function stateOf(key: string): "active" | "idle" | "expired" {
-  const v = global.value?.versions[key];
-  if (!v) return "idle";
-  const spans = v.periods ?? [];
-  if (spans.some((p) => p.from && p.to && today.value >= p.from && today.value <= p.to)) return "active";
-  const end = lastEnd(spans);
-  return end && today.value > end ? "expired" : "idle";
+/** 左栏状态直接取脚本侧判定：在期内 / 已结束 / 未启用 */
+function stateOf(key: string): VersionState {
+  return versionStates.value[key] ?? "idle";
 }
 
 /** 上一版结束日：所有版本里最晚的结束日 */
@@ -298,21 +294,18 @@ function createVersion(payload: { key: string; from: string; to: string }): void
 }
 
 // =====  标题  =====
-/** 标题与徽章并排；徽章的四种状态按今日与日期段算 */
-function badgeFor(periods: Period[], day: string): { cls: string; text: string } {
+/** 标题与徽章并排；徽章的四种状态按脚本侧给的版本状态取 */
+function badgeFor(periods: Period[], state: VersionState): { cls: string; text: string } {
   const spans = periods.filter((p) => p.from && p.to);
   if (!spans.length) return { cls: BADGE_CLASS.none, text: TEXT.badge.none };
-  const last = lastEnd(spans);
-  const day_ = shortDay(last);
-  if (spans.some((p) => day >= p.from && day <= p.to)) {
-    return { cls: BADGE_CLASS.inPeriod, text: TEXT.badge.inPeriod.replace("{day}", day_) };
-  }
-  if (day > last) return { cls: BADGE_CLASS.ended, text: TEXT.badge.ended.replace("{day}", day_) };
+  const last = shortDay(lastEnd(spans));
+  if (state === "active") return { cls: BADGE_CLASS.inPeriod, text: TEXT.badge.inPeriod.replace("{day}", last) };
+  if (state === "expired") return { cls: BADGE_CLASS.ended, text: TEXT.badge.ended.replace("{day}", last) };
   return { cls: BADGE_CLASS.upcoming, text: TEXT.badge.upcoming.replace("{day}", shortDay(firstStart(spans))) };
 }
 
 const title = computed(() => `\u202F\u202F${sel.value}\u202F`);
-const badge = computed(() => badgeFor(version.value?.periods ?? [], today.value));
+const badge = computed(() => badgeFor(version.value?.periods ?? [], stateOf(sel.value)));
 
 // =====  日期卡  =====
 const periodFrom = computed(() => version.value?.periods[0]?.from ?? "");

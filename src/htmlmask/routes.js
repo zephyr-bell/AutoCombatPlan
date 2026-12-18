@@ -11,7 +11,8 @@
  *   数据库保存 databaseSave       只写两份清单与秘境库
  *   版本保存   savePanelRoute     只把选中的版本写回 config/_global.json
  *   关窗       closePanel         收掉遮罩
- *   今日       today              页头的日期与星期
+ *   日期       today              页头的日期与星期
+ *   版本       versionStates      各版本当前状态与当前版本（面板唯一判定处）
  */
 
 import {
@@ -67,6 +68,11 @@ const ROUTES = {
 // 边界：不写盘，页面结构由 pages/*.vue 决定
 function init() {
   const global = readGlobal();
+  const states = versionStates(global);
+  const active = Object.keys(states).find((key) => states[key] === "active")
+    || (global.activeVersion && global.versions?.[global.activeVersion] ? global.activeVersion : "")
+    || Object.keys(global.versions ?? {})[0]
+    || "";
   return {
     ok: true,
     data: {
@@ -76,7 +82,7 @@ function init() {
       sources: { fightStrategies: listFightStrategies() },
       cardSources: readCardSources()
     },
-    meta: { today: today() }
+    meta: { today: today(), version: { active, states } }
   };
 }
 
@@ -151,13 +157,36 @@ function closePanel() {
   return { ok: true };
 }
 
-// =====  今日  =====
-// 职责：给出面板页头要显示的今日信息
-// 返回：{ date, weekday }
-// 边界：不读配置、不判定日型
+// =====  日期  =====
+// 职责：给出面板页头要显示的今日信息与版本状态
+// 返回：{ date, weekday } / 各版本状态表
+// 边界：不判定日型
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+
+/** 版本日：06:00 换日，结束日当天 06:00 起算新版本 */
+function versionDay(now) {
+  const d = new Date(now.getTime() - 6 * 3600 * 1000);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 各版本状态：active 在期内 / expired 已结束 / idle 未开始或未填日期；面板只读这一份 */
+function versionStates(global, now = new Date()) {
+  const day = versionDay(now);
+  const states = {};
+  for (const [key, v] of Object.entries(global?.versions ?? {})) {
+    const spans = (v.periods ?? []).filter((p) => p.from && p.to);
+    if (spans.some((p) => day >= p.from && day < p.to)) states[key] = "active";
+    else if (spans.length && spans.every((p) => day >= p.to)) states[key] = "expired";
+    else states[key] = "idle";
+  }
+  return states;
+}
+
 function today() {
   const d = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
   const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][d.getDay()];
   return {
     date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,

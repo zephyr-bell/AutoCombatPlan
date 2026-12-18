@@ -8,15 +8,15 @@
 /** 换日点：04:00 前算前一天；移涌与双倍也在这个点开关 */
 const DAY_START_HOUR = 4;
 
-/** 版本官方 11:00 开、结束日 06:00 关；开服可能提前，按 10:00 起判 */
-const VERSION_ON_HOUR = 10;
+/** 版本按 06:00 切分：开始日 06:00 起算新版本，结束日 06:00 关闭（与面板一致） */
+const VERSION_ON_HOUR = 6;
 const VERSION_OFF_HOUR = 6;
 
 /** 幽境 10:00 开、04:00 关 */
 const STYGIAN_ON_HOUR = 10;
 
-/** 限时全开：首期跟版本开服同一起点（官方 11:00，提前按 10:00 认），二期 18:00 开；关都在 04:00 */
-const OPEN_FIRST_ON_HOUR = 10;
+/** 限时全开：首期与版本同起点（06:00 起），二期 18:00 开；关都在 04:00 */
+const OPEN_FIRST_ON_HOUR = 6;
 const OPEN_SECOND_ON_HOUR = 18;
 
 // =====  入口  =====
@@ -105,7 +105,7 @@ function hit(slot, now, onHour, offHour) {
 }
 
 /**
- * 限时全开：首期跟版本开服同一起点（官方 11:00，开服可能提前，按 10:00 认），二期 18:00 开，关闭都在 04:00。
+ * 限时全开：首期与版本同起点（06:00 起），二期 18:00 开，关闭都在 04:00。
  * 开点按「段首日 = 版本起始日」认首期：没勾的段已被读盘剔掉，段位不可靠。
  */
 function openHit(spans, now, versionFrom) {

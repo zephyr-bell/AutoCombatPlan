@@ -18,7 +18,10 @@ export interface Reply {
   msg?: string;
 }
 
-/** 首屏回包：全局配置、账号表、主题、下拉候选、卡片候选与页头日期 */
+/** 版本状态：在期内 / 未开始或未填日期 / 已结束 */
+export type VersionState = "active" | "idle" | "expired";
+
+/** 首屏回包：全局配置、账号表、主题、下拉候选、卡片候选与页头信息 */
 export interface InitReply extends Reply {
   data: {
     global: GlobalConfig;
@@ -31,7 +34,11 @@ export interface InitReply extends Reply {
     /** 个人页卡片的候选：两张清单 + 材料本分组，脚本侧从 `assets/options.json` 取 */
     cardSources?: CardSources;
   };
-  meta: { today: { date: string; weekday: string } };
+  meta: {
+    today: { date: string; weekday: string };
+    /** 版本状态由脚本侧统一判定：`active` 当前版本，`states` 各版本状态 */
+    version: { active: string; states: Record<string, VersionState> };
+  };
 }
 
 /** 账号回包：`cfg` 是整份账号配置，`played` 是 `.state.json` 的本轮已打（只读）；`null` 表示还没运行过 */
