@@ -91,12 +91,14 @@ export interface FightSettings {
   strategy?: string;
 }
 
-/** 培养计划刷取：开关 + 刷取偏好（`moderate` 适量 / `full` 充分） */
+/** 培养计划刷取：开关 + 刷取偏好（`moderate` 适量 / `full` 充分）+ 合成收益预留率 */
 export interface PlanSettings {
   /** 是否启用培养计划刷取；缺字段按不启用 */
   on?: boolean;
   /** 刷取偏好的值；缺字段或认不出时按 `moderate`（适量刷取） */
   preference?: string;
+  /** 合成收益预留率（%），0-20 的整数；未设置时不写 */
+  reservePercent?: number;
 }
 
 /** 培养计划刷取那行的当前值（界面态） */
@@ -105,6 +107,8 @@ export interface PlanState {
   on: boolean;
   /** `moderate` 适量刷取 / `full` 充分刷取 */
   preference: string;
+  /** 合成收益预留率（%），0-20 的整数；未设置时为空 */
+  reservePercent?: number;
 }
 
 /** 一个账号的配置；界面读 `uid`、`name`、活动日四段、`Materials` 与 `rotation`，写队伍三格与它们 */

@@ -105,7 +105,12 @@ const TEXT = {
       { value: "moderate", label: "适量刷取，依靠合成天赋收益补足材料" },
       { value: "full", label: "充分刷取，直到满足培养计划需求" }
     ],
-    width: 320
+    width: 320,
+    reserveLabel: "合成收益预留率（%）",
+    reserveLabelWidth: 150,
+    reserveWidth: 64,
+    reservePlaceholder: "0-20",
+    reserveHint: "仅「适量刷取」时生效"
   },
   played: {
     prefix: "本轮已打：",
@@ -274,7 +279,7 @@ async function loadInit(): Promise<void> {
     accounts.value = res.data.accounts ?? [];
     for (const [name, list] of Object.entries(res.data.sources ?? {})) registerSource(name, list);
     if (res.data.cardSources) cardSources.value = res.data.cardSources;
-    bossNames.value = bossNamesOf(res.data.global, res.meta.today.date);
+    bossNames.value = bossNamesOf(res.data.global, res.meta.version.active);
     const first = accounts.value[0]?.uid ?? "";
     if (first) await selectAccount(first);
   } catch (e) {
@@ -634,12 +639,8 @@ function setNotice(on: boolean): void {
 // =====  培养计划  =====
 const planValue = computed<PlanState>(() => planOf(cfg.value ?? undefined));
 
-function setPlanOn(on: boolean): void {
-  setCfg({ plan: { on, preference: planValue.value.preference || "moderate" } });
-}
-
-function setPlanPreference(value: string | number): void {
-  setCfg({ plan: { on: planValue.value.on === true, preference: String(value) } });
+function setPlan(patch: Partial<PlanState>): void {
+  setCfg({ plan: { ...planValue.value, ...patch } });
 }
 
 // =====  战斗设置弹窗  =====
@@ -818,7 +819,11 @@ function materialsOfCards(cards: AccountCardSeed[]): PriorityItem[] {
 /** 账号里的 `plan` → 界面状态：缺字段按不启用，偏好认不出就退回「适量刷取」 */
 function planOf(a: AccountConfig | undefined): PlanState {
   const p = a?.plan ?? {};
-  return { on: p.on === true, preference: p.preference === "full" ? "full" : "moderate" };
+  return {
+    on: p.on === true,
+    preference: p.preference === "full" ? "full" : "moderate",
+    reservePercent: p.reservePercent
+  };
 }
 
 /** 一条已打记录的名字：圣遗物带国家与本名，地脉是花型·国家 */
@@ -967,15 +972,9 @@ function normalizeAccount(a: AccountConfig): AccountConfig {
   return { ...a, teams, activity: activityOfAccount(a), other: otherOfAccount(a), plan: planOf(a) };
 }
 
-/** 幽境三场的 BOSS 名：今天落在期内的版本优先，其次 activeVersion，再退第一个版本 */
-function bossNamesOf(global: GlobalConfig, today: string): string[] {
-  const versions = global.versions ?? {};
-  const keys = Object.keys(versions);
-  const active = keys.find((k) =>
-    (versions[k].periods ?? []).some((p) => p.from && p.to && today >= p.from && today <= p.to)
-  );
-  const key = active ?? global.activeVersion ?? keys[0] ?? "";
-  const b = versions[key]?.stygian?.bosses;
+/** 幽境三场的 BOSS 名：版本号取首屏接口给当前版本，页面不判日期 */
+function bossNamesOf(global: GlobalConfig, key: string): string[] {
+  const b = global.versions?.[key]?.stygian?.bosses;
   return [String(b?.first ?? ""), String(b?.second ?? ""), String(b?.third ?? "")];
 }
 </script>
@@ -1100,7 +1099,12 @@ function bossNamesOf(global: GlobalConfig, today: string): string[] {
         <div class="task-card">
           <div class="card-head"><span class="idx" :style="{ width: TEXT.idxWidth + 'px' }">#1</span></div>
           <label class="chk-line">
-            <input type="checkbox" class="chk" :checked="planValue.on" @change="setPlanOn(($event.target as HTMLInputElement).checked)" />
+            <input
+              type="checkbox"
+              class="chk"
+              :checked="planValue.on"
+              @change="setPlan({ on: ($event.target as HTMLInputElement).checked })"
+            />
             {{ TEXT.plan.onLabel }}
           </label>
           <Cell
@@ -1110,7 +1114,22 @@ function bossNamesOf(global: GlobalConfig, today: string): string[] {
             :label="TEXT.plan.preferenceLabel"
             :width="TEXT.plan.width"
             :options="TEXT.plan.preferences"
-            @update:model-value="setPlanPreference"
+            @update:model-value="(v) => setPlan({ preference: String(v) })"
+          />
+          <Cell
+            type="number"
+            align="center"
+            :model-value="planValue.reservePercent ?? null"
+            :label="TEXT.plan.reserveLabel"
+            :label-width="TEXT.plan.reserveLabelWidth"
+            :min="0"
+            :max="20"
+            :step="1"
+            :width="TEXT.plan.reserveWidth"
+            :placeholder="TEXT.plan.reservePlaceholder"
+            :disabled="planValue.preference === 'full'"
+            :title="TEXT.plan.reserveHint"
+            @update:model-value="(v) => setPlan({ reservePercent: Number(v) })"
           />
         </div>
 

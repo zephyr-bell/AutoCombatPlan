@@ -156,7 +156,7 @@ function accountExists(uid) {
  * @//param/{object[]} [materials] 角色养成材料数组，`kind` 只到 talent / weapon（每条可带 `fight`）
  * @//param/{object} [activity] `{ leyline, material, artifact, stygian }` 四段（前三段可带 `fight`）
  * @//param/{object} [other] `{ fallback?, salvage: { on, maxStar }, resinAfterRun }`；备选副本没选秘境时不带 `fallback`
- * @//param/{object} [plan] `{ on, preference }`，培养计划刷取；偏好只认 `moderate` / `full`
+ * @//param/{object} [plan] `{ on, preference, reservePercent? }`，培养计划刷取；偏好只认 `moderate` / `full`，预留率未填不写
  * @//returns/{string} 写入的路径
  */
 export function saveAccount(uid, teams, rotation, materials, activity, other, plan) {
@@ -283,15 +283,17 @@ function salvageOf(v) {
 }
 
 /**
- * 培养计划刷取：开关取布尔，偏好只认 `moderate` / `full`，其余一律按适量刷取。
- * @//param/{object} [v] `{ on, preference }`
- * @//returns/{{on: boolean, preference: "moderate"|"full"}}
+ * 培养计划刷取：开关取布尔，偏好只认 `moderate` / `full`，预留率未填不写。
+ * @//param/{object} [v] `{ on, preference, reservePercent? }`
+ * @//returns/{{on: boolean, preference: "moderate"|"full", reservePercent?: number}}
  */
 function planOf(v) {
-  return {
+  const plan = {
     on: !!(v && v.on === true),
     preference: v && v.preference === "full" ? "full" : "moderate"
   };
+  if (v && v.reservePercent != null) plan.reservePercent = v.reservePercent;
+  return plan;
 }
 
 // =====  轮换状态  =====
