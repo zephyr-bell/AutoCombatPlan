@@ -18,3 +18,4 @@ __pycache__/
 /config/*.json
 !/config/_global.json
 /config/*.state.json
+sync.ps1
