@@ -1,0 +1,27 @@
+{
+  "name": "旅行者",
+  "teams": {
+    "global": {
+      "combat": "国家队",
+      "friendship": "",
+      "strategy": ""
+    }
+  },
+  "rotation": [],
+  "Materials": [],
+  "stygian": {
+    "boss": 1,
+    "materials": false
+  },
+  "fallback": {
+    "domain": "山风的荆冕"
+  },
+  "salvage": {
+    "on": false,
+    "maxStar": 4
+  },
+  "plan": {
+    "on": true,
+    "preference": "moderate"
+  }
+}

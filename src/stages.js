@@ -91,7 +91,7 @@ async function runGuideDay(ctx, account, options, readResin) {
     if (await resinLow(ctx, readResin)) return;
   }
 
-  await fallback(ctx, account);
+  await fallback(ctx, account, "来自培养指南：请检查提升指南需求是否已满足");
 }
 
 // =====  双倍  =====
@@ -196,14 +196,14 @@ async function stygianOnce(ctx, account) {
     runStygian({ boss }, execOpts(account)));
 }
 
-async function fallback(ctx, account) {
+async function fallback(ctx, account, note = "") {
   if (!account.fallback) {
     actLog.info("[备选] 未配置，跳过");
     return;
   }
-  actLog.info(`[备选] ${account.fallback.domain}`);
+  actLog.info(`[备选] ${account.fallback.domain}${note ? `（${note}）` : ""}`);
   await runTask(ctx, "备选副本", account.fallback.domain, 0, () =>
-    runDomain({ domain: account.fallback.domain }, execOpts(account, account.fallback.fight)));
+    runDomain({ domain: account.fallback.domain }, execOpts(account, account.fallback.fight)), note);
 }
 
 // =====  辅助  =====
@@ -247,12 +247,12 @@ function execOpts(account, fight) {
 
 // =====  记录  =====
 
-/** 执行一个任务：完成进 runs，失败进 failed；结果原样返回给调用方判后续 */
-async function runTask(ctx, tag, label, rounds, call) {
+/** 执行一个任务：完成进 runs，失败进 failed；结果原样返回给调用方判后续；note 为可选的执行附注 */
+async function runTask(ctx, tag, label, rounds, call, note = "") {
   actLog.info(`[任务] ${tag} ${label} 开始`);
   const result = await call();
   if (result.status === "done") {
-    ctx.runs.push({ tag, label, rounds });
+    ctx.runs.push({ tag, label, rounds, note });
     actLog.info(`[任务] ${tag} ${label} 完成`);
   } else if (result.status === "failed") {
     ctx.failed.push({ label, error: result.error });

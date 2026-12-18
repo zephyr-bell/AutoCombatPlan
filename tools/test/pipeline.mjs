@@ -168,7 +168,7 @@ async function fakeReadResin(original, condensed, transient, fragile) {
   };
 }
 
-async function runCase({ fixture, now, before, deductions }) {
+async function runCase({ fixture, now, before, deductions, guide }) {
   mountFixture(fixture);
   logs = [];
   currentRun = {
@@ -201,6 +201,10 @@ async function runCase({ fixture, now, before, deductions }) {
 
   Object.assign(ctx, resolveDay(ctx.snapshot, new Date(now)));
   ctx.doubles.total = ctx.rounds;
+  if (guide) {
+    ctx.baseDayType = ctx.dayType;
+    ctx.dayType = "guide";
+  }
   await runDay(ctx, fakeReadResin);
   return finish(ctx);
 }
@@ -269,6 +273,24 @@ const CASES = [
       "须臾 1（余 12 天） · 脆弱 32",
       "幽境危战：第 2 场 · 铁甲熔火帝皇",
       "备选副本：铭记之谷",
+    ].join("\n"),
+  },
+  {
+    name: "培养指南 · 备选提示",
+    fixture: "guide-fallback",
+    now: "2026-11-25T12:00:00",
+    before: 200,
+    deductions: [179, 20],
+    guide: true,
+    channel: "send",
+    expected: [
+      "自动战斗计划（ACP）",
+      "游戏版本：7.2 | 培养指南（周三）",
+      "旅行者：100000001",
+      "原粹：200 → 1/200 · 浓缩 0/5",
+      "须臾 1（余 12 天） · 脆弱 32",
+      "培养指南：按提升指南",
+      "备选副本：山风的荆冕（来自培养指南：请检查提升指南需求是否已满足）",
     ].join("\n"),
   },
 ];

@@ -60,9 +60,9 @@ export function render(ctx) {
     ? `（余 ${full.stats.transientDays} 天）`
     : "";
 
-  // 目标段：每条「{活动类型}：{副本}」，双倍段追加「 ×{次数}」，多条换行；无任务时为空串
+  // 目标段：每条「{活动类型}：{副本}」，双倍段追加「 ×{次数}」，有附注追加「（{附注}）」，多条换行；无任务时为空串
   const runs = ctx.runs
-    .map((run) => `${run.tag}：${run.label}${run.rounds > 0 ? ` ×${run.rounds}` : ""}`)
+    .map((run) => `${run.tag}：${run.label}${run.rounds > 0 ? ` ×${run.rounds}` : ""}${run.note ? `（${run.note}）` : ""}`)
     .join("\n");
 
   // 每日委托检查提示：消耗不足时输出「注意：今日体力消耗不足120树脂，请检查每日委托是否完成」，未触发时为空串
