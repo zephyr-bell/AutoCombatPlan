@@ -85,8 +85,7 @@ watch(canSave, showDirty, { flush: "sync" });
 
 /** 只提交当前页：页面自己保存，外壳只负责按钮与状态栏 */
 async function save(): Promise<void> {
-  const pageHooks = hooks[page.value];
-  if (!pageHooks) return;
+  const pageHooks = hooks[page.value]!;
   setStatus(SHELL.status.saving, "");
   try {
     setStatus((await pageHooks.save()) || SHELL.status.saved, "ok");

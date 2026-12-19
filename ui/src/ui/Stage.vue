@@ -7,8 +7,7 @@
 import { computed, inject, onMounted, onUnmounted, ref } from "vue";
 import { SHELL_KEY } from "../shell";
 
-const shell = inject(SHELL_KEY);
-if (!shell) throw new Error("Stage 缺少 SHELL_KEY");
+const shell = inject(SHELL_KEY)!;
 
 // =====  画布  =====
 /** 画布尺寸与缩放只在这一处改；styles.css 只管它怎么居中 */

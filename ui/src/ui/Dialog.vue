@@ -12,10 +12,8 @@ const props = withDefaults(
     /** 标题下那一行说明；给了 err 就按错误色显示 */
     hint?: string;
     err?: boolean;
-    /** 打开时选中第一个输入框；编辑类弹窗用 */
-    focusIn?: boolean;
   }>(),
-  { hint: "", err: false, focusIn: false }
+  { hint: "", err: false }
 );
 
 const emit = defineEmits<{ cancel: [] }>();
@@ -31,7 +29,6 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener("keydown", onKeydown);
   // 唯一要手打的那个框选中，打开就能改
-  if (!props.focusIn) return;
   void nextTick(() => {
     const el = root.value?.querySelector<HTMLInputElement>(".dlg-main input");
     el?.focus();

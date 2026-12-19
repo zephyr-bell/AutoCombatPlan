@@ -45,7 +45,7 @@ export function route(url, data) {
   const hit = ROUTES[url];
   if (!hit) return { ok: false, msg: `未知请求：${url}` };
   try {
-    return hit(data || {});
+    return hit(data);
   } catch (e) {
     return { ok: false, msg: String((e && e.message) || e) };
   }
@@ -91,8 +91,7 @@ function init() {
 // 返回：{ ok, cfg, played }
 // 边界：只读不写；`played` 来自 `.state.json`，null 表示这个号还没运行过
 function loadAccount(data) {
-  const uid = String(data?.uid || "");
-  if (!uid) return { ok: false, msg: "没有指定要读取的账号" };
+  const uid = String(data.uid || "");
   return { ok: true, cfg: readAccount(uid), played: readPlayed(uid) };
 }
 
@@ -101,7 +100,7 @@ function loadAccount(data) {
 // 返回：{ ok, msg, account }
 // 边界：只写 uid 与 name；已有同名文件就拒绝
 function createAccountRoute(data) {
-  const { uid, name } = data ?? {};
+  const { uid, name } = data;
   const { path, account } = createAccount(uid, name);
   log.info(`账号 ${account.uid} 已新建：${path}`);
   return { ok: true, msg: `已新建账号 ${account.uid}`, account };
@@ -112,7 +111,7 @@ function createAccountRoute(data) {
 // 返回：{ ok, msg }
 // 边界：只替换这些键，其余字段读盘后原样保留
 function saveAccountRoute(data) {
-  const { uid, teams, rotation, materials, activity, other, plan } = data ?? {};
+  const { uid, teams, rotation, materials, activity, other, plan } = data;
   const path = saveAccount(uid, teams, rotation, materials, activity, other, plan);
   log.info(`账号 ${uid} 已保存（队伍 / 活动日 / 轮换 / 角色材料养成 / 其他 / 培养计划）：${path}`);
   return { ok: true, msg: `已保存账号 ${uid}` };
@@ -131,7 +130,7 @@ function databaseLoad() {
 // 返回：{ ok, msg }
 // 边界：只动 assets/options.json，不参与账号与全局配置
 function databaseSave(data) {
-  const { options, domains } = data ?? {};
+  const { options, domains } = data;
   const path = saveDatabase(options, domains);
   log.info(`数据库已保存：${path}`);
   return { ok: true, msg: "数据库已保存" };
@@ -142,7 +141,7 @@ function databaseSave(data) {
 // 返回：{ ok, msg }
 // 边界：不做逐字段校验（形状在 store.saveVersion 里把关）
 function savePanelRoute(data) {
-  const { key, version, activeVersion, theme } = data ?? {};
+  const { key, version, activeVersion, theme } = data;
   const path = saveVersion(key, version, activeVersion, theme);
   log.info(`版本 ${key} 已保存：${path}`);
   return { ok: true, msg: `已保存版本 ${key}` };

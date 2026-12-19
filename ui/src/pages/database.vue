@@ -71,9 +71,7 @@ const GROUP_HEADS = ["周一 / 周四", "周二 / 周五", "周三 / 周六"];
 const GROUPS: Array<{ g: GroupKey; head: string }> = GROUP_KEYS.map((g, i) => ({ g, head: GROUP_HEADS[i] }));
 
 // =====  读存与脏标记  =====
-const injected = inject(SHELL_KEY);
-if (!injected) throw new Error("数据库页缺少 SHELL_KEY");
-const shell = injected;
+const shell = inject(SHELL_KEY)!;
 
 const db = shallowRef<DatabaseConfig | null>(null);
 const cat = ref<DatabaseCat>("leyline");
@@ -88,8 +86,8 @@ shell.hold("database", { isDirty: () => dirty.value, save });
 
 async function save(): Promise<string | void> {
   const current = db.value;
-  if (!current) return;
-  const error = domainsError(current.domains ?? []);
+  if (!current) throw new Error("还没有读到数据库，无法保存");
+  const error = domainsError(current.domains);
   if (error) throw new Error(error);
   const res = await request<{ ok: boolean; msg?: string }>("/database/save", {
     options: current.options,
@@ -131,12 +129,11 @@ const catName = computed(() => TEXT.categories.find((c) => c.id === cat.value)?.
 const listLocked = reactive<Record<string, boolean>>({});
 
 function rowsOf(key: keyof DatabaseOptions): string[] {
-  return db.value?.options[key] ?? [];
+  return db.value!.options[key];
 }
 
 function setList(key: keyof DatabaseOptions, value: string[]): void {
-  const current = db.value;
-  if (!current) return;
+  const current = db.value!;
   db.value = { ...current, options: { ...current.options, [key]: value } };
 }
 
@@ -164,8 +161,8 @@ function setListLock(key: keyof DatabaseOptions, event: Event): void {
   const on = (event.target as HTMLInputElement).checked;
   listLocked[key] = on;
   if (!on) return;
-  const list = LISTS.find((l) => l.key === key);
-  if (list && !rowsOf(key).length) setList(key, [...list.seed]);
+  const list = LISTS.find((l) => l.key === key)!;
+  if (!rowsOf(key).length) setList(key, [...list.seed]);
 }
 
 function setListRow(key: keyof DatabaseOptions, index: number, event: Event): void {
@@ -199,7 +196,7 @@ interface Row {
 const countryFilter = ref("");
 
 const filteredCount = computed(
-  () => (db.value?.domains ?? []).filter((d) => !countryFilter.value || d.country === countryFilter.value).length
+  () => db.value!.domains.filter((d) => !countryFilter.value || d.country === countryFilter.value).length
 );
 
 /** 三类各自折叠，默认全折上：一进来就是三行标题，点开才铺数据 */
@@ -219,14 +216,13 @@ const grouped = computed<Record<string, Row[]>>(() => {
   for (const t of TYPES) out[t.type] = [];
 
   const filter = countryFilter.value;
-  (db.value?.domains ?? []).forEach((domain, index) => {
+  db.value!.domains.forEach((domain, index) => {
     const list = out[domain.type];
-    if (!list) return;
     if (filter && domain.country !== filter) return;
     list.push({ domain, index });
   });
 
-  const order = db.value?.options.leylineCountries ?? [];
+  const order = db.value!.options.leylineCountries;
   for (const t of TYPES) {
     out[t.type].sort((a, b) => countryRank(a.domain.country, order) - countryRank(b.domain.country, order));
   }
@@ -249,21 +245,19 @@ function toggleLock(index: number): void {
 
 /** 祝圣行的底色档位：按国家在清单里的位置取奇偶，同一个国家全表恒为一色 */
 function toneOf(domain: Domain): number {
-  const i = (db.value?.options.leylineCountries ?? []).indexOf(domain.country);
+  const i = db.value!.options.leylineCountries.indexOf(domain.country);
   return i < 0 ? 1 : i % 2;
 }
 
 function writeDomain(index: number, domain: Domain): void {
-  const current = db.value;
-  if (!current) return;
+  const current = db.value!;
   const next = [...current.domains];
   next[index] = domain;
   db.value = { ...current, domains: next };
 }
 
 function addDomain(type: DomainType): void {
-  const current = db.value;
-  if (!current) return;
+  const current = db.value!;
   const country = countryFilter.value || current.options.leylineCountries[0] || "";
   const next = [...current.domains, newDomain(type, country)];
   // 刚加的行一定是拿来填的，别让它一出生就锁着
@@ -272,8 +266,7 @@ function addDomain(type: DomainType): void {
 }
 
 function delDomain(index: number): void {
-  const current = db.value;
-  if (!current) return;
+  const current = db.value!;
   const next = current.domains.filter((_, i) => i !== index);
   const locks: Record<number, boolean> = {};
   for (const [key, on] of Object.entries(unlocked)) {
@@ -288,33 +281,29 @@ function delDomain(index: number): void {
 
 /** 国家候选：清单外的旧值也补一条，免得下拉把现值吞成第一项 */
 function countryList(domain: Domain): string[] {
-  const list = [...(db.value?.options.leylineCountries ?? [])];
+  const list = [...db.value!.options.leylineCountries];
   const current = String(domain.country || "").trim();
   if (current && !list.includes(current)) list.unshift(current);
   return list;
 }
 
 function setCountry(index: number, event: Event): void {
-  const domain = db.value?.domains[index];
-  if (!domain) return;
+  const domain = db.value!.domains[index];
   writeDomain(index, withPatch(domain, { country: (event.target as HTMLSelectElement).value }));
 }
 
 function setName(index: number, event: Event): void {
-  const domain = db.value?.domains[index];
-  if (!domain) return;
+  const domain = db.value!.domains[index];
   writeDomain(index, withPatch(domain, { name: (event.target as HTMLInputElement).value }));
 }
 
 function setGroup(index: number, key: GroupKey, event: Event): void {
-  const domain = db.value?.domains[index];
-  if (!domain) return;
+  const domain = db.value!.domains[index];
   writeDomain(index, withGroup(domain, key, (event.target as HTMLInputElement).value));
 }
 
 function setRewards(index: number, event: Event): void {
-  const domain = db.value?.domains[index];
-  if (!domain) return;
+  const domain = db.value!.domains[index];
   writeDomain(index, withRewardsText(domain, (event.target as HTMLInputElement).value));
 }
 
@@ -326,8 +315,8 @@ function groupId(index: number, key: GroupKey): string {
 /** 材料本三组的冲突：材料不属于本产出，或同一份材料占了两组 */
 function groupError(d: Domain): string {
   const groups = d.groups;
-  if (!groups || typeof groups !== "object") return "";
-  const rewards = Array.isArray(d.rewards) ? d.rewards.map((x) => String(x ?? "").trim()) : [];
+  if (!groups) return "";
+  const rewards = d.rewards.map((x) => String(x ?? "").trim());
   const seen = new Set<string>();
   for (const key of GROUP_KEYS) {
     const word = String(groups[key] ?? "").trim();
@@ -341,7 +330,7 @@ function groupError(d: Domain): string {
 
 /** 秘境库里第一条分组冲突，带本名作前缀；保存前只查这一样（两张清单以文件为准） */
 function domainsError(list: Domain[]): string {
-  for (const d of Array.isArray(list) ? list : []) {
+  for (const d of list) {
     const error = groupError(d);
     if (error) return TEXT.err.groupIn(String(d.name || "").trim() || "有一条秘境", error);
   }
@@ -371,7 +360,7 @@ const baseRewards = new WeakMap<Domain, string[]>();
 function baseOf(d: Domain): string[] {
   let base = baseRewards.get(d);
   if (!base) {
-    base = Array.isArray(d.rewards) ? [...d.rewards] : [];
+    base = [...d.rewards];
     baseRewards.set(d, base);
   }
   return base;
@@ -406,7 +395,7 @@ function withGroup(d: Domain, key: GroupKey, value: string): Domain {
 /** 祝圣本的产出：一格两套名字，`/`、`、`、`,` 都当分隔 */
 function withRewardsText(d: Domain, text: string): Domain {
   const out: string[] = [];
-  for (const part of String(text ?? "").split(/[/\\、,，;；]/)) {
+  for (const part of text.split(/[/\\、,，;；]/)) {
     const word = part.trim();
     if (word && !out.includes(word)) out.push(word);
   }
@@ -415,7 +404,7 @@ function withRewardsText(d: Domain, text: string): Domain {
 
 /** 产出数组 → 一格文本 */
 function rewardsText(rewards: string[]): string {
-  return (Array.isArray(rewards) ? rewards : []).join(" / ");
+  return rewards.join(" / ");
 }
 </script>
 

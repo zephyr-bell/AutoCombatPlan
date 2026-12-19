@@ -223,9 +223,7 @@ const ACTIVITY_CARDS: Array<{ key: AccountCardKind; index: number; name: string;
 ];
 
 // =====  读存与脏标记  =====
-const injected = inject(SHELL_KEY);
-if (!injected) throw new Error("个人页缺少 SHELL_KEY");
-const shell = injected;
+const shell = inject(SHELL_KEY)!;
 
 const accounts = ref<AccountMeta[]>([]);
 const selectedUid = ref("");
@@ -252,11 +250,11 @@ shell.hold("account", { isDirty: () => dirty.value, save });
  */
 async function save(): Promise<string | void> {
   const a = cfg.value;
-  if (!a) return;
-  const g = a.teams?.global ?? {};
+  if (!a) throw new Error("还没有读到账号，无法保存");
+  const g = a.teams!.global!;
   // `activity` / `other` 是派生字段：保存时折回账号里的四段与三个键
-  const activity = activityToJson(a.activity ?? activityOfAccount(a));
-  const other = otherToJson(a.other ?? otherOfAccount(a));
+  const activity = activityToJson(a.activity!);
+  const other = otherToJson(a.other!);
   const res = await request<{ ok: boolean; msg?: string }>("/account/save", {
     uid: a.uid,
     teams: {
@@ -270,7 +268,7 @@ async function save(): Promise<string | void> {
     materials: a.Materials ?? [],
     activity,
     other,
-    plan: a.plan ?? planOf(a)
+    plan: a.plan!
   });
   if (!res.ok) throw new Error(res.msg ?? "");
   savedJson.value = JSON.stringify(cfg.value);
@@ -286,9 +284,9 @@ async function loadInit(): Promise<void> {
       failed.value = res.msg ?? "";
       return;
     }
-    accounts.value = res.data.accounts ?? [];
-    for (const [name, list] of Object.entries(res.data.sources ?? {})) registerSource(name, list);
-    if (res.data.cardSources) cardSources.value = res.data.cardSources;
+    accounts.value = res.data.accounts;
+    for (const [name, list] of Object.entries(res.data.sources)) registerSource(name, list);
+    cardSources.value = res.data.cardSources;
     bossNames.value = bossNamesOf(res.data.global, res.meta.version.active);
     const first = accounts.value[0]?.uid ?? "";
     if (first) await selectAccount(first);
@@ -301,7 +299,6 @@ async function loadInit(): Promise<void> {
 
 /** 选中一个账号：读整份配置，队伍段归一后页面才有地方落笔 */
 async function selectAccount(uid: string): Promise<void> {
-  if (!uid) return;
   selectedUid.value = uid;
   loading.value = true;
   failed.value = "";
@@ -330,10 +327,8 @@ async function selectAccount(uid: string): Promise<void> {
 async function createAccount(payload: { uid: string; name: string }): Promise<void> {
   const res = await request<CreateAccountReply>("/account/create", payload);
   if (!res.ok) throw new Error(res.msg ?? "");
-  const meta = res.account ?? { uid: payload.uid, name: payload.name };
-  if (!accounts.value.some((a) => a.uid === meta.uid)) {
-    accounts.value = [...accounts.value, meta].sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
-  }
+  const meta = res.account!;
+  accounts.value = [...accounts.value, meta].sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
   await selectAccount(meta.uid);
 }
 
@@ -395,8 +390,7 @@ const strategyOptions = computed<FieldOption[]>(() => {
 });
 
 function setTeam(field: keyof AccountTeam, value: string | number): void {
-  const current = cfg.value;
-  if (!current) return;
+  const current = cfg.value!;
   const teams = current.teams ?? {};
   const global = teams.global ?? {};
   setCfg({ teams: { ...teams, global: { ...global, [field]: String(value) } } });
@@ -468,7 +462,6 @@ function setCardValue(
   snapshot: () => void
 ): void {
   const card = list[index];
-  if (!card) return;
   const next: Record<string, string> = { ...card.value, [fieldKey]: value };
   if (card.spec.kind !== "leyline") settle(next, fieldKey, card.spec);
   card.value = next;
@@ -581,7 +574,7 @@ function settle(v: Record<string, string>, key: string, spec: AccountCardSpec): 
 }
 
 // =====  活动日  =====
-const activity = computed<ActivityState>(() => cfg.value?.activity ?? blankActivity());
+const activity = computed<ActivityState>(() => cfg.value!.activity!);
 
 function setActivity(next: ActivityState): void {
   setCfg({ activity: next });
@@ -601,8 +594,7 @@ function setFight(key: string, fight: FightSettings): void {
 }
 
 function setBoss(value: string | number): void {
-  const n = clampField(value, FIELD_RULE.boss);
-  if (n !== null) setActivity({ ...activity.value, boss: n });
+  setActivity({ ...activity.value, boss: clampField(value, FIELD_RULE.boss)! });
 }
 
 function setActivityMaterials(on: boolean): void {
@@ -618,7 +610,7 @@ const bossOptions = computed<FieldOption[]>(() =>
 );
 
 // =====  其他  =====
-const other = computed<OtherState>(() => cfg.value?.other ?? blankOther());
+const other = computed<OtherState>(() => cfg.value!.other!);
 
 function setOther(next: OtherState): void {
   setCfg({ other: next });
@@ -628,7 +620,7 @@ function setFallbackValue(fieldKey: string, value: string): void {
   const current = other.value;
   const spec = SPECS.fallback;
   const next: Record<string, string> = { ...current.card, [fieldKey]: value };
-  if (spec.kind !== "leyline") settle(next, fieldKey, spec);
+  settle(next, fieldKey, spec);
   setOther({ ...current, card: next });
 }
 
@@ -638,8 +630,7 @@ function setSalvage(on: boolean): void {
 
 /** 星级手打的越界值当场夹回来 */
 function setStar(value: string | number): void {
-  const n = clampField(value, FIELD_RULE.maxStar);
-  if (n !== null) setOther({ ...other.value, maxStar: n });
+  setOther({ ...other.value, maxStar: clampField(value, FIELD_RULE.maxStar)! });
 }
 
 function setNotice(on: boolean): void {
@@ -647,15 +638,14 @@ function setNotice(on: boolean): void {
 }
 
 // =====  培养计划  =====
-const planValue = computed<PlanState>(() => planOf(cfg.value ?? undefined));
+const planValue = computed<PlanState>(() => planOf(cfg.value!));
 
 function setPlan(patch: Partial<PlanState>): void {
   setCfg({ plan: { ...planValue.value, ...patch } });
 }
 
 function setReserve(value: string | number): void {
-  const n = clampField(value, FIELD_RULE.planReserve);
-  if (n !== null) setPlan({ reservePercent: n });
+  setPlan({ reservePercent: clampField(value, FIELD_RULE.planReserve)! });
 }
 
 // =====  战斗设置弹窗  =====
@@ -686,14 +676,12 @@ function openFight(target: FightTarget, current: FightSettings): void {
 }
 
 function saveFight(): void {
-  const target = fightTarget.value;
-  if (!target || fightHalfFilled.value) return;
+  const target = fightTarget.value!;
   const fight: FightSettings = { combat: fightDraft.combat.trim(), strategy: fightDraft.strategy.trim() };
   fightTarget.value = null;
   if (target.section === "rotation" || target.section === "materials") {
     const list = target.section === "rotation" ? rotationCards : materialCards;
     const card = list[target.index];
-    if (!card) return;
     card.fight = fight;
     if (target.section === "rotation") snapshotRotation();
     else snapshotMaterials();
@@ -832,8 +820,8 @@ function materialsOfCards(cards: AccountCardSeed[]): PriorityItem[] {
 }
 
 /** 账号里的 `plan` → 界面状态：缺字段或非法值按规则展示缺省 */
-function planOf(a: AccountConfig | undefined): PlanState {
-  const p = a?.plan ?? {};
+function planOf(a: AccountConfig): PlanState {
+  const p = a.plan ?? {};
   return {
     on: p.on === true,
     preference: shownDomain(p.preference, PLAN_PREFERENCE),
@@ -898,10 +886,10 @@ function activityOfAccount(a: AccountConfig): ActivityState {
 
 /** 界面状态 → 账号里的四段：界面看得见的值原样写进去；每段的 `fight` 两项都填好才挂上 */
 function activityToJson(state: ActivityState): Record<string, unknown> {
-  const card = (key: string): Record<string, string> => state.cards[key] ?? {};
+  const card = (key: string): Record<string, string> => state.cards[key];
   /** 一段目标：两项都填好才挂 `fight`，只填一项就不带这个键 */
   const withFight = (seg: Record<string, unknown>, key: string): Record<string, unknown> => {
-    const fight = fightOf(state.fights?.[key]);
+    const fight = fightOf(state.fights[key]);
     if (fightConfigured(fight)) seg.fight = fight;
     return seg;
   };
@@ -957,13 +945,13 @@ function otherToJson(state: OtherState): Record<string, unknown> {
     },
     resinAfterRun: state.notice === true
   };
-  const domain = text(state.card?.domain);
+  const domain = text(state.card.domain);
   if (domain) {
     const fallback: Record<string, unknown> = {
       type: "BlessDomain",
-      country: text(state.card?.country),
+      country: text(state.card.country),
       domain,
-      material: text(state.card?.material)
+      material: text(state.card.material)
     };
     const fight = fightOf(state.fight);
     if (fightConfigured(fight)) fallback.fight = fight;
@@ -986,7 +974,7 @@ function normalizeAccount(a: AccountConfig): AccountConfig {
 
 /** 幽境三场的 BOSS 名：版本号取首屏接口给当前版本，页面不判日期 */
 function bossNamesOf(global: GlobalConfig, key: string): string[] {
-  const b = global.versions?.[key]?.stygian?.bosses;
+  const b = global.versions[key]?.stygian.bosses;
   return [String(b?.first ?? ""), String(b?.second ?? ""), String(b?.third ?? "")];
 }
 </script>
@@ -1320,7 +1308,6 @@ function bossNamesOf(global: GlobalConfig, key: string): string[] {
         :title="TEXT.newAccount.title"
         :hint="newAccountProblem || TEXT.newAccount.hint"
         :err="!!newAccountProblem"
-        focus-in
         @cancel="creating = false"
       >
         <div class="dlg-row">
@@ -1349,7 +1336,6 @@ function bossNamesOf(global: GlobalConfig, key: string): string[] {
         :title="TEXT.fight.title"
         :hint="TEXT.fight.hint"
         :err="fightHalfFilled"
-        focus-in
         @cancel="fightTarget = null"
       >
         <div class="dlg-row dlg-main">

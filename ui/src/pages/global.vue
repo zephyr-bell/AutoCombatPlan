@@ -18,7 +18,6 @@ import type {
   DoubleId,
   DoubleSlot,
   GlobalConfig,
-  OpenPeriod,
   Period,
   RowValue,
   Version
@@ -105,9 +104,7 @@ const TEXT = {
 const BADGE_CLASS = { none: "", inPeriod: "in", ended: "warn", upcoming: "warn" } as const;
 
 // =====  读存与脏标记  =====
-const injected = inject(SHELL_KEY);
-if (!injected) throw new Error("全局页缺少 SHELL_KEY");
-const shell = injected;
+const shell = inject(SHELL_KEY)!;
 
 const global = shallowRef<GlobalConfig | null>(null);
 /** 左栏选中的版本号 */
@@ -182,7 +179,7 @@ shell.hold("global", {
   isDirty: () => dirty.value,
   save: async (): Promise<string | void> => {
     const v = version.value;
-    if (!v || !sel.value) return;
+    if (!v || !sel.value) throw new Error("还没有读到版本，无法保存");
     const clash = overlapProblem(v);
     if (clash) throw new Error(clash);
     const res = await request<{ ok: boolean; msg?: string }>("/panel/save", {
@@ -200,8 +197,7 @@ shell.hold("global", {
 
 /** 选中一个版本。左栏点的会顺手把它记成 activeVersion（只改内存，保存时落盘） */
 function select(key: string): void {
-  const g = global.value;
-  if (!g || !g.versions[key]) return;
+  const g = global.value!;
   sel.value = key;
   version.value = structuredClone(g.versions[key]) as Version;
   g.activeVersion = key;
@@ -212,8 +208,7 @@ function select(key: string): void {
  * `versions` 是 shallowRef 的内层，换一项不会自动通知左栏状态球，得手动催一次。
  */
 function onVersionChange(next: Version): void {
-  const g = global.value;
-  if (!g || !sel.value) return;
+  const g = global.value!;
   version.value = next;
   g.versions[sel.value] = next;
   triggerRef(global);
@@ -286,8 +281,7 @@ function blankVersion(from: string, to: string): Version {
 
 /** 新建：空白版本先按起始日自动配置一次，写进内存并切过去，点保存才落盘 */
 function createVersion(payload: { key: string; from: string; to: string }): void {
-  const g = global.value;
-  if (!g) return;
+  const g = global.value!;
   g.versions[payload.key] = autoConfig(blankVersion(payload.from, payload.to));
   triggerRef(global);
   select(payload.key);
@@ -309,13 +303,12 @@ const title = computed(() => `\u202F\u202F${sel.value}\u202F`);
 const badge = computed(() => badgeFor(version.value?.periods ?? [], stateOf(sel.value)));
 
 // =====  日期卡  =====
-const periodFrom = computed(() => version.value?.periods[0]?.from ?? "");
-const periodTo = computed(() => version.value?.periods[0]?.to ?? "");
+const periodFrom = computed(() => version.value!.periods[0]?.from ?? "");
+const periodTo = computed(() => version.value!.periods[0]?.to ?? "");
 
 /** 日期卡只改第一段，后面的段原样丢掉（版本日期只有一段） */
 function setPeriod(patch: { from?: string; to?: string }): void {
-  const v = version.value;
-  if (!v) return;
+  const v = version.value!;
   onVersionChange({ ...v, periods: [{ from: patch.from ?? periodFrom.value, to: patch.to ?? periodTo.value }] });
 }
 
@@ -355,8 +348,7 @@ function dailyExclusive(next: Version, keep: Array<DoubleId | "stygian">, daily?
 }
 
 function patchSlot(id: DoubleId, patch: Partial<RowValue>, mirror?: DoubleId): void {
-  const v = version.value;
-  if (!v) return;
+  const v = version.value!;
   const slot = v.doubles[id];
   const next: DoubleSlot = {
     ...slot,
@@ -372,8 +364,7 @@ function patchSlot(id: DoubleId, patch: Partial<RowValue>, mirror?: DoubleId): v
 }
 
 function patchStygian(patch: Partial<RowValue>): void {
-  const v = version.value;
-  if (!v) return;
+  const v = version.value!;
   const s = v.stygian;
   const stygian = {
     ...s,
@@ -386,21 +377,19 @@ function patchStygian(patch: Partial<RowValue>): void {
 
 /** 限时全开的两段：数组项本身就是一段，没有 `periods` 外层 */
 function openRow(index: number): RowValue {
-  const p: OpenPeriod | undefined = version.value?.open.periods[index];
+  const p = version.value!.open.periods[index];
   return {
-    from: p?.from ?? "",
-    to: p?.to ?? "",
-    enabled: p?.enabled === true,
+    from: p.from,
+    to: p.to,
+    enabled: p.enabled,
     daily: false,
     rounds: FIELD_RULE.rounds.fallback
   };
 }
 
 function patchOpen(index: number, patch: Partial<RowValue>): void {
-  const v = version.value;
-  if (!v) return;
+  const v = version.value!;
   const periods = [...v.open.periods];
-  while (periods.length <= index) periods.push({ from: "", to: "", enabled: false });
   const p = periods[index];
   periods[index] = {
     from: patch.from ?? p.from,
@@ -412,8 +401,7 @@ function patchOpen(index: number, patch: Partial<RowValue>): void {
 
 // =====  幽境 BOSS  =====
 function patchBoss(slot: "first" | "second" | "third", value: string | number): void {
-  const v = version.value;
-  if (!v) return;
+  const v = version.value!;
   onVersionChange({
     ...v,
     stygian: { ...v.stygian, bosses: { ...v.stygian.bosses, [slot]: String(value) } }
@@ -475,7 +463,6 @@ function openDialog(): void {
 }
 
 function submitVersion(): void {
-  if (dialogProblem.value) return;
   creating.value = false;
   createVersion({ key: draftKey.value.trim(), from: draftFrom.value, to: draftTo.value });
 }
@@ -531,7 +518,7 @@ function firstStart(periods: Array<{ from: string }>): string {
  * @returns 重算后的版本；起始日为空或不是日期时原样返回
  */
 function autoConfig(current: Version): Version {
-  const base = addDays(current.periods?.[0]?.from ?? "", 0);
+  const base = addDays(current.periods[0]?.from ?? "", 0);
   if (!base) return current;
   const span = (from: number, to: number): Period => ({
     from: addDays(base, from),
@@ -541,7 +528,7 @@ function autoConfig(current: Version): Version {
   for (const id of Object.keys(doubles) as DoubleId[]) {
     doubles[id] = { ...doubles[id], periods: [span(33, 40)] };
   }
-  const open = current.open?.periods ?? [];
+  const open = current.open.periods;
   return {
     ...current,
     stygian: { ...current.stygian, periods: [span(7, 17)] },
@@ -698,7 +685,6 @@ function autoConfig(current: Version): Version {
         :title="TEXT.dialog.title"
         :hint="dialogProblem || dialogHint"
         :err="!!dialogProblem"
-        focus-in
         @cancel="creating = false"
       >
         <div class="dlg-row dlg-main">

@@ -3,7 +3,7 @@
  *
  * 单元顺序：
  *   常量      遮罩窗口 id 与 html 路径
- *   窗口      available / showWindow / raiseWindow / windowExists
+ *   窗口      showWindow / raiseWindow / windowExists
  *   消息      receive / reply
  *   关闭      closeAll
  *   错误文本  errorText
@@ -21,19 +21,10 @@ const HTML_PATH = "assets/config.html";
 // 返回：窗口句柄或布尔值
 // 边界：不解析消息内容，不判业务
 /**
- * htmlMask 接口在不在
- * @//returns/{boolean} 可用为 true
- */
-export function available() {
-  return typeof htmlMask !== "undefined" && htmlMask !== null;
-}
-
-/**
  * 开窗并关掉点击穿透
  * @//returns/{object} 窗口句柄；创建失败时抛出
  */
 export function showWindow() {
-  if (!available()) throw new Error("当前 BGI 版本没有 htmlMask 接口，无法打开面板");
   const win = htmlMask.show(HTML_PATH, WIN_ID);
   if (!win) throw new Error("遮罩窗口创建失败（WebView2 运行时可能缺失）");
   // 遮罩默认点击穿透，不关掉面板点不动
@@ -48,7 +39,6 @@ export function showWindow() {
  * @//returns/{void}
  */
 export function raiseWindow(win) {
-  if (!available()) return;
   try {
     htmlMask.setClickThrough(win, true);
     htmlMask.setClickThrough(win, false);
@@ -78,15 +68,10 @@ export function windowExists(win) {
  * 收一条消息（带超时）
  * @//param/{object} win 窗口句柄
  * @//param/{number} timeoutMs 等待毫秒数
- * @//returns/{Promise<string|null>} 消息原文；超时或窗口关了为 null
+ * @//returns/{Promise<string|null>} 消息原文；超时为 null，窗口关闭时抛错
  */
 export async function receive(win, timeoutMs) {
-  try {
-    return await htmlMask.receive(win, timeoutMs);
-  } catch (e) {
-    // 窗口被关掉时这里会抛，按「没有消息」处理，由循环去判 exists
-    return null;
-  }
+  return await htmlMask.receive(win, timeoutMs);
 }
 
 /**
@@ -100,16 +85,16 @@ export function reply(win, url, payload) {
   try {
     htmlMask.send(win, `${url}:reply`, JSON.stringify(payload));
   } catch (e) {
-    log.warn(`回包失败（窗口可能已关闭）：${errorText(e)}`);
+    // 窗口已关闭时回包失败属正常
+    if (windowExists(win)) log.warn(`回包失败：${errorText(e)}`);
   }
 }
 
 // =====  关闭  =====
 // 职责：收掉所有遮罩
 // 返回：无
-// 边界：接口不可用或关闭失败只记日志
+// 边界：关闭失败只记日志
 export function closeAll() {
-  if (!available()) return;
   try {
     htmlMask.closeAll();
   } catch (e) {

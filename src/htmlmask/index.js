@@ -9,19 +9,17 @@
  */
 
 import { route } from "./routes.js";
-import { available, showWindow, raiseWindow, windowExists, receive, reply, closeAll } from "./bridge.js";
+import { showWindow, raiseWindow, windowExists, receive, reply, closeAll } from "./bridge.js";
 
 // =====  开窗  =====
 // 职责：把配置面板压在派蒙菜单上，直到关窗
-// 返回：Promise，关窗即结束；没有 htmlMask 时抛出
+// 返回：Promise，关窗即结束
 // 边界：不解析配置内容，不写盘
 /**
  * 开窗并一直等到关窗
- * @//returns/{Promise<void>} 关窗即结束；没有 htmlMask 接口时抛出
+ * @//returns/{Promise<void>} 关窗即结束
  */
 export async function openPanel() {
-  if (!available()) throw new Error("当前 BGI 版本没有 htmlMask 接口，无法打开面板");
-
   await backToMainUi();
   await toPaimonMenu();
 
@@ -33,7 +31,13 @@ export async function openPanel() {
   try {
     while (windowExists(win)) {
       // 轮询间隔就是面板的响应延迟：120ms 够省 CPU，也不会让人觉出停顿
-      const raw = await receive(win, 120);
+      let raw;
+      try {
+        raw = await receive(win, 120);
+      } catch (e) {
+        // 窗口关闭或接收失败即结束轮询
+        break;
+      }
       if (!raw) continue;
       let msg;
       try {
@@ -45,7 +49,7 @@ export async function openPanel() {
       reply(win, url, route(url, msg.data));
     }
   } finally {
-    closeAll();
+    if (windowExists(win)) closeAll();
   }
   log.info("配置面板已关闭");
 }
@@ -55,10 +59,6 @@ export async function openPanel() {
 // 返回：Promise
 // 边界：失败只提醒，不中止开窗
 async function backToMainUi() {
-  if (typeof genshin === "undefined" || !genshin?.returnMainUi) {
-    log.warn("无 genshin.returnMainUi 接口，跳过返回主界面");
-    return;
-  }
   try {
     log.info("正在返回主界面…");
     await genshin.returnMainUi();

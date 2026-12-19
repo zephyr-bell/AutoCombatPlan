@@ -25,6 +25,7 @@ const THEMES = ["light", "dark"];
 const FALLBACK = "light";
 /** UID 的位数：游戏里是 9 位纯数字 */
 const UID_LEN = 9;
+const UID_RE = new RegExp(`^\\d{${UID_LEN}}$`);
 /** 材料本的开放组键：组号既是第几份材料，也是全开时选第几项 */
 const GROUP_KEYS = ["1", "2", "3"];
 
@@ -48,23 +49,19 @@ export function readGlobal() {
  * 只把当前选中的版本写回同一个文件
  * @//param/{string} key 版本号
  * @//param/{object} version 该版本的完整配置
- * @//param/{string} [activeVersion] 要记成默认的版本号；不在 `versions` 里就不改
- * @//param/{string} [theme] `light` / `dark`；不是这两个值就不改
+ * @//param/{string} activeVersion 要记成默认的版本号
+ * @//param/{string} theme `light` / `dark`
  * @//returns/{string} 写入的路径
  */
 export function saveVersion(key, version, activeVersion, theme) {
-  if (!key || typeof key !== "string") throw new Error("没有指定要保存的版本");
-  if (!version || typeof version !== "object" || Array.isArray(version)) {
-    throw new Error(`版本「${key}」不是对象，拒绝写入`);
-  }
   const cfg = readGlobal();
   if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new Error("全局配置不是对象，拒绝写入");
   if (!cfg.versions || typeof cfg.versions !== "object" || Array.isArray(cfg.versions)) {
     throw new Error("配置里没有 versions，拒绝写入");
   }
   cfg.versions[key] = version;
-  if (activeVersion && cfg.versions[activeVersion]) cfg.activeVersion = activeVersion;
-  if (THEMES.includes(theme)) cfg.ui = { ...(cfg.ui || {}), theme };
+  if (activeVersion) cfg.activeVersion = activeVersion;
+  cfg.ui = { ...(cfg.ui || {}), theme };
   return writeJson(GLOBAL_FILE, cfg);
 }
 
@@ -98,7 +95,7 @@ export function listAccounts() {
     const base = String(p).replace(/\\/g, "/").split("/").pop();
     if (!/\.json$/i.test(base)) continue;
     const uid = base.replace(/\.json$/i, "");
-    if (!/^\d+$/.test(uid)) continue;
+    if (!UID_RE.test(uid)) continue;
     out.push({ uid, name: readName(uid) });
   }
   out.sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
@@ -111,9 +108,8 @@ export function listAccounts() {
  * @//returns/{object} 账号对象，`uid` 以参数为准
  */
 export function readAccount(uid) {
-  if (!/^\d+$/.test(String(uid || ""))) throw new Error(`UID 不合法：${uid}`);
+  if (!UID_RE.test(String(uid || ""))) throw new Error(`UID 不合法：${uid}`);
   const cfg = readJson(`${CONFIG_DIR}/${uid}.json`, "账号配置");
-  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new Error(`账号 ${uid} 不是对象，拒绝读取`);
   return { ...cfg, uid: String(uid) };
 }
 
@@ -135,7 +131,7 @@ function readName(uid) {
  */
 export function createAccount(uid, name) {
   const id = String(uid || "").trim();
-  if (!new RegExp(`^\\d{${UID_LEN}}$`).test(id)) throw new Error(`UID 要 ${UID_LEN} 位数字：${uid}`);
+  if (!UID_RE.test(id)) throw new Error(`UID 要 ${UID_LEN} 位数字：${uid}`);
   if (accountExists(id)) throw new Error(`账号 ${id} 已存在`);
   const nickname = String(name || "").trim();
   const path = writeJson(`${CONFIG_DIR}/${id}.json`, {
@@ -153,58 +149,45 @@ function accountExists(uid) {
 
 /**
  * 保存账号：读整份 → 只替换 `teams.global` 三格、`rotation`、`Materials` 与活动日四段 → 写回，其余字段原样保留。
- * `rotation` / `materials` / `activity` 不给（undefined）就不动它们，老调用方照样只存队伍。
- * @//param/{string} uid 9 位纯数字 UID
- * @//param/{object} teams `{ global: { combat, friendship, strategy } }`；缺字段按空串写
- * @//param/{object[]} [rotation] 轮换条目数组，界面上的值原样写进去（每条可带 `fight`）
- * @//param/{object[]} [materials] 角色养成材料数组，`kind` 只到 talent / weapon（每条可带 `fight`）
- * @//param/{object} [activity] `{ leyline, material, artifact, stygian }` 四段（前三段可带 `fight`）
- * @//param/{object} [other] `{ fallback?, salvage: { on, maxStar }, resinAfterRun }`；备选副本没选秘境时不带 `fallback`
- * @//param/{object} [plan] `{ on, preference, reservePercent }`，培养计划刷取；偏好只认 `moderate` / `full`
+ * @//param/{string} uid 数字 UID
+ * @//param/{object} teams `{ global: { combat, friendship, strategy } }`
+ * @//param/{object[]} rotation 轮换条目数组，界面上的值原样写进去（每条可带 `fight`）
+ * @//param/{object[]} materials 角色养成材料数组，`kind` 只到 talent / weapon（每条可带 `fight`）
+ * @//param/{object} activity `{ leyline, material, artifact, stygian }` 四段（前三段可带 `fight`）
+ * @//param/{object} other `{ fallback?, salvage: { on, maxStar }, resinAfterRun }`；备选副本没选秘境时不带 `fallback`
+ * @//param/{object} plan `{ on, preference, reservePercent }`，培养计划刷取；偏好只认 `moderate` / `full`
  * @//returns/{string} 写入的路径
  */
 export function saveAccount(uid, teams, rotation, materials, activity, other, plan) {
   const id = String(uid || "").trim();
-  if (!new RegExp(`^\\d{${UID_LEN}}$`).test(id)) throw new Error(`UID 要 ${UID_LEN} 位数字：${uid}`);
-  const g = teams && typeof teams === "object" ? teams.global : null;
-  if (!g || typeof g !== "object" || Array.isArray(g)) throw new Error("没有收到队伍配置，拒绝写入");
   const cfg = readAccount(id);
-  const rest = cfg.teams && typeof cfg.teams === "object" && !Array.isArray(cfg.teams) ? cfg.teams : {};
-  cfg.teams = { ...rest, global: teamOf(g) };
-  if (rotation !== undefined) cfg.rotation = rotationOf(rotation);
-  if (materials !== undefined) cfg.Materials = priorityOf(materials);
-  if (activity !== undefined && activity && typeof activity === "object" && !Array.isArray(activity)) {
-    cfg.leyline = targetOf(activity.leyline);
-    cfg.material = targetOf(activity.material);
-    cfg.artifact = targetOf(activity.artifact);
-    cfg.stygian = stygianOf(activity.stygian);
-  }
-  if (other !== undefined && other && typeof other === "object" && !Array.isArray(other)) {
-    cfg.salvage = salvageOf(other.salvage);
-    cfg.resinAfterRun = other.resinAfterRun === true;
-    const domain = String((other.fallback && other.fallback.domain) || "").trim();
-    // 没选秘境 = 没配补刷：整段不落键，不留半截
-    if (domain) cfg.fallback = targetOf(other.fallback);
-    else delete cfg.fallback;
-  }
-  if (plan !== undefined) cfg.plan = planOf(plan);
+  const rest = cfg.teams ?? {};
+  cfg.teams = { ...rest, global: teamOf(teams.global) };
+  cfg.rotation = rotationOf(rotation);
+  cfg.Materials = priorityOf(materials);
+  cfg.leyline = targetOf(activity.leyline);
+  cfg.material = targetOf(activity.material);
+  cfg.artifact = targetOf(activity.artifact);
+  cfg.stygian = stygianOf(activity.stygian);
+  cfg.salvage = salvageOf(other.salvage);
+  cfg.resinAfterRun = other.resinAfterRun === true;
+  const domain = String((other.fallback && other.fallback.domain) || "").trim();
+  // 没选秘境 = 没配补刷：整段不落键，不留半截
+  if (domain) cfg.fallback = targetOf(other.fallback);
+  else delete cfg.fallback;
+  cfg.plan = planOf(plan);
   return writeJson(`${CONFIG_DIR}/${id}.json`, cfg);
 }
 
-/** 队伍三格归一成字符串：老文件可能缺字段或写成数字 */
+/** 队伍三格 */
 function teamOf(g) {
-  return {
-    combat: String(g.combat ?? ""),
-    friendship: String(g.friendship ?? ""),
-    strategy: String(g.strategy ?? "")
-  };
+  return { combat: g.combat, friendship: g.friendship, strategy: g.strategy };
 }
 
 /** 轮换条目归一：只留 kind / type / country / domain / material / fight，空串不写，整条空的丢掉 */
 function rotationOf(v) {
   const out = [];
-  for (const r of Array.isArray(v) ? v : []) {
-    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+  for (const r of v) {
     const item = { kind: String(r.kind ?? "").trim() };
     for (const k of ["type", "country", "domain", "material"]) {
       const s = String(r[k] ?? "").trim();
@@ -224,23 +207,20 @@ function rotationOf(v) {
  * @//returns/{object|null} `{ combat, strategy }`；缺一项、空项或没有该项时为 null
  */
 function fightOf(v) {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  const combat = String(v.combat ?? "").trim();
-  const strategy = String(v.strategy ?? "").trim();
+  const src = v ?? {};
+  const combat = String(src.combat ?? "").trim();
+  const strategy = String(src.strategy ?? "").trim();
   return combat && strategy ? { combat, strategy } : null;
 }
 
 /**
- * 角色养成材料归一：`kind` 只到 talent / weapon，材料名留空也保留这一行（所见即所得）。
+ * 角色养成材料归一：材料名留空也保留这一行（所见即所得）。
  * 面板额外存的国家与本名一并写回，执行端读的时候只认 kind 与 material。
  */
 function priorityOf(v) {
   const out = [];
-  for (const r of Array.isArray(v) ? v : []) {
-    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
-    const kind = String(r.kind ?? "").trim();
-    if (kind && kind !== "talent" && kind !== "weapon") continue;
-    const item = { kind, material: String(r.material ?? "").trim() };
+  for (const r of v) {
+    const item = { kind: String(r.kind ?? "").trim(), material: String(r.material ?? "").trim() };
     for (const k of ["country", "domain"]) {
       const s = String(r[k] ?? "").trim();
       if (s) item[k] = s;
@@ -256,47 +236,27 @@ function priorityOf(v) {
 function targetOf(t) {
   const out = {};
   for (const k of ["type", "country", "domain", "material"]) {
-    const s = String((t && t[k]) ?? "").trim();
+    const s = String(t[k] ?? "").trim();
     if (s) out[k] = s;
   }
-  const fight = fightOf(t && t.fight);
+  const fight = fightOf(t.fight);
   if (fight) out.fight = fight;
   return out;
 }
 
-/** 幽境那一行：场次收在 1-3，勾选框取布尔 */
+/** 幽境：场次与是否取材料 */
 function stygianOf(s) {
-  const boss = Number(s && s.boss);
-  return {
-    boss: Number.isFinite(boss) ? Math.min(3, Math.max(1, Math.trunc(boss))) : 1,
-    materials: !!(s && s.materials === true)
-  };
+  return { boss: s.boss, materials: s.materials === true };
 }
 
-/**
- * 圣遗物分解：开关只认显式的 true（分解不可逆，缺字段按不拆），星级上限收在 1-4。
- * @//param/{object} [v] `{ on, maxStar }`；旧文件里的 `maxStar` 是字符串 "4"
- * @//returns/{{on: boolean, maxStar: number}}
- */
+/** 圣遗物分解：开关与星级上限 */
 function salvageOf(v) {
-  const star = Math.trunc(Number(v && v.maxStar));
-  return {
-    on: !!(v && v.on === true),
-    maxStar: star >= 1 && star <= 4 ? star : 4
-  };
+  return { on: v.on === true, maxStar: v.maxStar };
 }
 
-/**
- * 培养计划刷取：开关取布尔，偏好只认 `moderate` / `full`。
- * @//param/{object} [v] `{ on, preference, reservePercent }`
- * @//returns/{{on: boolean, preference: "moderate"|"full", reservePercent: number}}
- */
+/** 培养计划刷取：开关、偏好与预留率 */
 function planOf(v) {
-  return {
-    on: v.on === true,
-    preference: v.preference === "full" ? "full" : "moderate",
-    reservePercent: v.reservePercent
-  };
+  return { on: v.on === true, preference: v.preference, reservePercent: v.reservePercent };
 }
 
 // =====  轮换状态  =====
@@ -311,7 +271,6 @@ function planOf(v) {
  */
 export function readPlayed(uid) {
   const id = String(uid || "");
-  if (!/^\d+$/.test(id)) throw new Error(`UID 不合法：${uid}`);
   const path = `${CONFIG_DIR}/${id}.state.json`;
   // 没有状态文件 = 这个号还没跑过；读坏也按没跑过处理，界面显示「还没运行过」
   if (!fileExists(path)) return null;
@@ -365,9 +324,6 @@ export function readDatabase() {
  */
 export function saveDatabase(options, domains) {
   const raw = readJson(OPTIONS_FILE, "数据库");
-  if (!options || typeof options !== "object" || Array.isArray(options)) {
-    throw new Error("没有收到候选清单，拒绝写入");
-  }
   raw.leylineTypes = stringList(options.leylineTypes);
   raw.leylineCountries = stringList(options.leylineCountries);
   raw.domains = normalizeDomains(domains);
@@ -430,7 +386,7 @@ export function readCardSources() {
 
 // =====  策略  =====
 // 职责：给出「战斗策略」下拉的候选
-// 返回：文件名数组（带扩展名）；没有扫描接口或扫不到就是空数组
+// 返回：文件名数组（带扩展名）；扫描不到时为空数组
 // 边界：只列不读内容；目录固定是 BGI 的 `User\AutoFight`
 
 /**
@@ -440,7 +396,6 @@ export function readCardSources() {
  */
 export function listFightStrategies() {
   const out = [];
-  if (typeof strategyFile === "undefined" || !strategyFile) return out;
   try {
     for (const p of Array.from(strategyFile.readPathSync("./"))) {
       // 变量名别叫 file：BGI 全局有个 `file` 对象，遮蔽后同函数里再想用它只会读到字符串
@@ -481,7 +436,6 @@ function readJson(path, what) {
   } catch (e) {
     throw new Error(`${what}读取失败：${path}（${errorText(e)}）`);
   }
-  if (typeof text !== "string") throw new Error(`${what}读取失败：${path}`);
   try {
     return JSON.parse(text);
   } catch (e) {

@@ -26,13 +26,13 @@ export interface InitReply extends Reply {
   data: {
     global: GlobalConfig;
     /** 左栏账号列表：只给 UID 与昵称，配置按需单独取 */
-    accounts?: AccountMeta[];
+    accounts: AccountMeta[];
     /** 脚本侧已归一的主题，界面直接用它 */
     theme: "light" | "dark";
     /** `sources` 是给字段框用的库，键即 `sourceOptions` 读取的名字 */
-    sources?: Record<string, Array<string | { value: string; label: string }>>;
+    sources: Record<string, Array<string | { value: string; label: string }>>;
     /** 个人页卡片的候选：两张清单 + 材料本分组，脚本侧从 `assets/options.json` 取 */
-    cardSources?: CardSources;
+    cardSources: CardSources;
   };
   meta: {
     today: { date: string; weekday: string };
@@ -57,8 +57,8 @@ export interface DatabaseReply extends Reply {
   database?: DatabaseConfig;
 }
 
-/** 按 url 配对的等待者；一问一答，不重试、不超时回落 */
-const waiters = new Map<string, (res: unknown) => void>();
+/** 回包等待者：按 url 先进先出配对；不重试、不超时 */
+const waiters = new Map<string, Array<(res: unknown) => void>>();
 
 function post(url: string, data: unknown): boolean {
   const wv = (window as unknown as { chrome?: { webview?: { postMessage(s: string): void } } }).chrome?.webview;
@@ -79,9 +79,12 @@ function post(url: string, data: unknown): boolean {
 export function request<T extends Reply = Reply>(url: string, data: unknown = {}): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     // 先登记再发：回包可能在 send 里同步回来，发完再登记就永远等不到
-    waiters.set(url, resolve as (res: unknown) => void);
+    const queue = waiters.get(url) ?? [];
+    waiters.set(url, queue);
+    queue.push(resolve as (res: unknown) => void);
     if (!post(url, data)) {
-      waiters.delete(url);
+      queue.pop();
+      if (!queue.length) waiters.delete(url);
       reject(new Error("没有可用的通信通道（不在 BGI 面板里）"));
     }
   });
@@ -99,15 +102,16 @@ function onMessage(raw: unknown): void {
   const box = msg as { url?: string; data?: unknown };
   if (!box?.url) return;
   const key = box.url.replace(/:reply$/, "");
-  const hit = waiters.get(key);
+  const queue = waiters.get(key);
   // 不认识的 url 直接丢弃
-  if (!hit) return;
-  waiters.delete(key);
-  hit(box.data ?? { ok: false, msg: "空回包" });
+  if (!queue?.length) return;
+  const hit = queue.shift()!;
+  if (!queue.length) waiters.delete(key);
+  hit(box.data);
 }
 
 /** 把遮罩窗口的 onMessage 接到本模块；BGI 注入 window.htmlMask 后即可收消息 */
 export function registerReceiver(): void {
-  const mask = (window as unknown as { htmlMask?: { onMessage?: (m: unknown) => void } }).htmlMask;
-  if (mask) mask.onMessage = onMessage;
+  const mask = (window as unknown as { htmlMask: { onMessage?: (m: unknown) => void } }).htmlMask;
+  mask.onMessage = onMessage;
 }

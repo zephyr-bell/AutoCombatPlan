@@ -377,11 +377,10 @@ export function registerSource(name: string, list: ReadonlyArray<string | FieldO
 
 /**
  * 读一份下拉候选
- * @param name 库名；不给或没登记过就是空数组
+ * @param name 库名；未登记时为空数组
  * @returns 候选表
  */
-export function sourceOptions(name?: string): FieldOption[] {
-  if (!name) return [];
+export function sourceOptions(name: string): FieldOption[] {
   return registry.get(name) ?? [];
 }
 
