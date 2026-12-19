@@ -103,7 +103,7 @@
 | `DomainName` | 哨兵值，不是真实秘境名 | ACP 固定设置 `根据提升指南选择秘境` |
 | `TrainingGuideCalculateRunsEnabled` | 按指南算轮数；关掉只选关不算轮数 | ACP 固定设置 `true` |
 | `TrainingGuideRunPreference` | `0` 保留合成收益 / `1` 忽略，其它归一 `0` | 个人配置 `params.preference`（`moderate` → `0`，`full` → `1`） |
-| `TrainingGuideCraftingBonusReservePercent` | 合成收益保留百分比，夹 `0`–`20` | ACP 固定设置 `10` |
+| `TrainingGuideCraftingBonusReservePercent` | 合成收益保留百分比，夹 `0`–`20` | 个人配置 `params.reservePercent` |
 | `TrainingGuideRewardRecognitionEnabled` | 用识别到的奖励推进计划 | ACP 固定设置 `true` |
 | `TrainingGuideRewardFailureBudgetEnabled` | 识别失败 / 分辨率不支持时按预算兜底 | ACP 固定设置 `true` |
 | `TrainingGuideDiagnosticsEnabled` | 诊断日志 | ACP 固定设置 `true` |

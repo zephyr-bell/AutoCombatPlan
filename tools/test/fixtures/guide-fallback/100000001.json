@@ -22,6 +22,7 @@
   },
   "plan": {
     "on": true,
-    "preference": "moderate"
+    "preference": "moderate",
+    "reservePercent": 10
   }
 }

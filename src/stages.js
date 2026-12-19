@@ -71,7 +71,7 @@ async function runBaseDay(ctx, account, options, readResin, dayType) {
 async function runGuideDay(ctx, account, options, readResin) {
   const base = ctx.baseDayType;
   const result = await runTask(ctx, "培养指南", "按提升指南", 0, () =>
-    runGuide({ preference: account.plan.preference }, execOpts(account)));
+    runGuide({ preference: account.plan.preference, reservePercent: account.plan.reservePercent }, execOpts(account)));
 
   if (result.status !== "done") {
     if (await resinLow(ctx, readResin)) return;

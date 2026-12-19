@@ -25,6 +25,7 @@
  *
  * params.guide
  *   preference  string    刷取偏好："moderate" 保留合成收益 / "full" 忽略
+ *   reservePercent  number    合成收益预留率(%)，0–20；仅 moderate 生效
  *
  * opts
  *   combatTeam      string?   队伍名，空 = 不切
@@ -179,7 +180,7 @@ export async function runDomain(params = {}, opts = {}) {
 
 /**
  * 生成培养指南参数字典。
- * ACP 固定设置：合成收益保留 10%；其余同普通秘境。
+ * ACP 固定设置：除合成收益预留率外同普通秘境。
  *
  * @param {object} params 培养指南参数，字段见文件头 `params.guide`
  * @param {object} opts 账户侧透传项，字段见文件头 `opts`
@@ -190,13 +191,13 @@ export function guideParam(params, opts) {
 
   // 外部输入
   p.TrainingGuideRunPreference = params.preference === "full" ? 1 : 0; // 偏好：0 保留合成收益 / 1 忽略
+  p.TrainingGuideCraftingBonusReservePercent = params.reservePercent; // 合成收益预留率（%）
   p.PartyName = opts.combatTeam || ""; // 队伍
   if (opts.strategy) p.CombatStrategyPath = p.SetCombatStrategyPath(strategyName(opts.strategy));
 
   // ACP 固定设置
   p.DomainName = "根据提升指南选择秘境"; // 哨兵，进培养支路
   p.TrainingGuideCalculateRunsEnabled = true;
-  p.TrainingGuideCraftingBonusReservePercent = 10;
   p.TrainingGuideRewardRecognitionEnabled = true;
   p.TrainingGuideRewardFailureBudgetEnabled = true;
   p.TrainingGuideDiagnosticsEnabled = true;
