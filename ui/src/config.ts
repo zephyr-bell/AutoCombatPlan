@@ -91,13 +91,13 @@ export interface FightSettings {
   strategy?: string;
 }
 
-/** 培养计划刷取：开关 + 刷取偏好（`moderate` 适量 / `full` 充分）+ 合成收益预留率 */
+/** 培养计划刷取：开关 + 刷取偏好（适中 / 充分）+ 合成收益预留率 */
 export interface PlanSettings {
   /** 是否启用培养计划刷取；缺字段按不启用 */
   on?: boolean;
-  /** 刷取偏好的值；缺字段或认不出时按 `moderate`（适量刷取） */
+  /** 刷取偏好的值；允许值与缺省见 `PLAN_PREFERENCE` */
   preference?: string;
-  /** 合成收益预留率（%），0-20 的整数；未设置时不写 */
+  /** 合成收益预留率（%）；范围与展示缺省见 `FIELD_RULE.planReserve` */
   reservePercent?: number;
 }
 
@@ -105,10 +105,10 @@ export interface PlanSettings {
 export interface PlanState {
   /** 是否启用 */
   on: boolean;
-  /** `moderate` 适量刷取 / `full` 充分刷取 */
+  /** 刷取偏好；允许值见 `PLAN_PREFERENCE` */
   preference: string;
-  /** 合成收益预留率（%），0-20 的整数；未设置时为空 */
-  reservePercent?: number;
+  /** 合成收益预留率（%）；范围见 `FIELD_RULE.planReserve` */
+  reservePercent: number;
 }
 
 /** 一个账号的配置；界面读 `uid`、`name`、活动日四段、`Materials` 与 `rotation`，写队伍三格与它们 */
@@ -187,11 +187,11 @@ export interface DomainTarget {
   fight?: FightSettings;
 }
 
-/** 圣遗物分解：开关 + 星级上限（1-4） */
+/** 圣遗物分解：开关 + 星级上限 */
 export interface SalvageSettings {
   /** 是否启用分解；缺字段按不启用（分解不可逆，新号不默认拆） */
   on?: boolean;
-  /** 分解星级上限 1-4；旧文件里是字符串，读的时候都归一成数字 */
+  /** 分解星级上限；范围见 `FIELD_RULE.maxStar`；旧文件里是字符串，读的时候都归一成数字 */
   maxStar?: string | number;
 }
 
@@ -203,15 +203,15 @@ export interface OtherState {
   fight: FightSettings;
   /** 是否启用圣遗物分解 */
   salvage: boolean;
-  /** 分解星级上限，1-4 */
+  /** 分解星级上限；范围见 `FIELD_RULE.maxStar` */
   maxStar: number;
   /** 结束后是否把树脂读数写进通知；不勾也记录读数，只是不发这条通知 */
   notice: boolean;
 }
 
-/** 幽境危战：1-3 场次 + 开放时是否顺路取材料 */
+/** 幽境危战：场次 + 开放时是否顺路取材料 */
 export interface StygianTarget {
-  /** 打第几场；1-3 */
+  /** 打第几场；范围见 `FIELD_RULE.boss` */
   boss?: number;
   /** 开放时是否获取武器素材 / 天赋素材 */
   materials?: boolean;
@@ -223,7 +223,7 @@ export interface ActivityState {
   cards: Record<string, Record<string, string>>;
   /** 三张卡各自的战斗设置，键同行 key；没有就是沿用默认队伍配置 */
   fights: Record<string, FightSettings>;
-  /** 幽境打第几场，1-3 */
+  /** 幽境打第几场；范围见 `FIELD_RULE.boss` */
   boss: number;
   /** 幽境开放时是否获取武器素材 / 天赋素材 */
   materials: boolean;
@@ -392,4 +392,83 @@ export function sourceOptions(name?: string): FieldOption[] {
  */
 export function normalizeOptions(list: ReadonlyArray<string | FieldOption> = []): FieldOption[] {
   return list.map((it) => (typeof it === "string" ? { value: it, label: it } : { value: it.value, label: it.label }));
+}
+
+// =====  字段规则  =====
+// 职责：字段的取值范围、固定域与展示缺省；界面只从这里取值，不在页面里另写数值
+// 边界：fallback 只用于面板展示，不写回盘，也不做执行端兜底
+
+/** 数值字段的规则：范围、步长与展示缺省 */
+export interface FieldRange {
+  min: number;
+  max: number;
+  step: number;
+  /** 面板展示缺省：值缺失或越界时显示这一项 */
+  fallback: number;
+}
+
+/** 固定域字段的规则：允许值与展示缺省 */
+export interface FieldDomain {
+  values: readonly string[];
+  fallback: string;
+}
+
+/** 各数值字段的范围 */
+export const FIELD_RULE = {
+  /** 培养计划合成收益预留率（%） */
+  planReserve: { min: 0, max: 20, step: 1, fallback: 10 },
+  /** 圣遗物分解星级上限 */
+  maxStar: { min: 1, max: 4, step: 1, fallback: 4 },
+  /** 幽境危战场次 */
+  boss: { min: 1, max: 3, step: 1, fallback: 1 },
+  /** 双倍移涌的轮数 */
+  rounds: { min: 1, max: 5, step: 1, fallback: 3 }
+} as const satisfies Record<string, FieldRange>;
+
+/** 刷取偏好：适量 / 充分 */
+export const PLAN_PREFERENCE: FieldDomain = {
+  values: ["moderate", "full"],
+  fallback: "moderate"
+};
+
+/** UID 位数 */
+export const UID_LEN = 9;
+
+/** 材料本三个开放组号；组号也是全开时在秘境界面选第几项 */
+export const GROUP_KEYS: readonly GroupKey[] = ["1", "2", "3"];
+
+/**
+ * 展示值：缺失、非数或越界就显示 fallback，合法则取整。
+ * 这是 fallback 的唯一消费点，只在把账号折算成界面状态时用。
+ */
+export function shownField(v: unknown, rule: FieldRange): number {
+  const n = Number(v);
+  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return rule.fallback;
+  if (n < rule.min || n > rule.max) return rule.fallback;
+  return Math.trunc(n);
+}
+
+/** 输入夹取：取整并收进范围；不是数字时返回 null，由调用方保持原值 */
+export function clampField(v: unknown, rule: FieldRange): number | null {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(rule.max, Math.max(rule.min, Math.trunc(n)));
+}
+
+/** 固定域的展示值：不在允许值里就显示 fallback */
+export function shownDomain(v: unknown, rule: FieldDomain): string {
+  const s = String(v);
+  return rule.values.includes(s) ? s : rule.fallback;
+}
+
+/** 数值字段的文本范围，如 `0-20` */
+export function rangeLabel(rule: FieldRange): string {
+  return `${rule.min}-${rule.max}`;
+}
+
+/** 数值字段的全部可选值，如 `[1, 2, 3]` */
+export function rangeValues(rule: FieldRange): number[] {
+  const out: number[] = [];
+  for (let n = rule.min; n <= rule.max; n += rule.step) out.push(n);
+  return out;
 }

@@ -19,7 +19,7 @@
 | 外壳：页签 / 主题 / 状态 / 保存 / 画布 / 弹窗槽 | `ui/src/App.vue`、`ui/src/ui/Stage.vue` |
 | 外壳与页面的契约 | `ui/src/shell.ts` |
 | 消息通道与回包形状 | `ui/src/channel.ts` |
-| 数据形状 / 卡片模板 / 候选注册表 | `ui/src/config.ts` |
+| 数据形状 / 卡片模板 / 候选注册表 / 字段规则 | `ui/src/config.ts` |
 | 全局页：版本、双倍、幽境、限时全开 | `ui/src/pages/global.vue` |
 | 个人页：队伍、体力、材料、活动日、其他、卡片 | `ui/src/pages/account.vue` |
 | 数据库页：两张清单、秘境表、分组校验 | `ui/src/pages/database.vue` |

@@ -13,6 +13,7 @@ import Cell from "../ui/Cell.vue";
 import Dialog from "../ui/Dialog.vue";
 import { request, type InitReply, type VersionState } from "../channel";
 import { SHELL_KEY } from "../shell";
+import { FIELD_RULE } from "../config";
 import type {
   DoubleId,
   DoubleSlot,
@@ -264,7 +265,7 @@ const prevEnd = computed(() => {
 
 /** 空白版本：形状必须与 Version 一致，四类双倍、幽境、全开两段都先占好位 */
 function blankVersion(from: string, to: string): Version {
-  const slot = (): DoubleSlot => ({ enabled: false, daily: false, rounds: 3, periods: [] });
+  const slot = (): DoubleSlot => ({ enabled: false, daily: false, rounds: FIELD_RULE.rounds.fallback, periods: [] });
   return {
     periods: [{ from, to }],
     doubles: { leyline: slot(), weapon: slot(), talent: slot(), artifact: slot() },
@@ -319,14 +320,14 @@ function setPeriod(patch: { from?: string; to?: string }): void {
 }
 
 // =====  活动日期  =====
-/** 第一段日期取出来平铺；多段只显示第一段。幽境那份没有次数，取默认 3 */
+/** 第一段日期取出来平铺；多段只显示第一段。幽境没有次数，占位取展示缺省 */
 function rowOf(slot: Pick<DoubleSlot, "periods" | "enabled" | "daily"> & { rounds?: number }): RowValue {
   return {
     from: slot.periods[0]?.from ?? "",
     to: slot.periods[0]?.to ?? "",
     enabled: slot.enabled === true,
     daily: slot.daily === true,
-    rounds: typeof slot.rounds === "number" ? slot.rounds : 3
+    rounds: typeof slot.rounds === "number" ? slot.rounds : FIELD_RULE.rounds.fallback
   };
 }
 
@@ -391,7 +392,7 @@ function openRow(index: number): RowValue {
     to: p?.to ?? "",
     enabled: p?.enabled === true,
     daily: false,
-    rounds: 3
+    rounds: FIELD_RULE.rounds.fallback
   };
 }
 

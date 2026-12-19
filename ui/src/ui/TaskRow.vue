@@ -5,7 +5,7 @@
  */
 
 import Cell from "./Cell.vue";
-import type { RowValue } from "../config";
+import { FIELD_RULE, type RowValue } from "../config";
 
 /** 缺省值必须给 true：Boolean 型 prop 不写 default 会被 Vue 补成 false，`!== false` 的判法就永远不成立 */
 const props = withDefaults(
@@ -30,8 +30,6 @@ const props = withDefaults(
 const emit = defineEmits<{ update: [patch: Partial<RowValue>] }>();
 
 /** 框宽与序号列宽：所有任务行共用 */
-const ROUNDS_MIN = 1;
-const ROUNDS_MAX = 5;
 const DATE_WIDTH = 142;
 const NUM_WIDTH = 62;
 const INDEX_WIDTH = 20;
@@ -82,9 +80,9 @@ function checkedOf(event: Event): boolean {
         type="number"
         align="center"
         :width="NUM_WIDTH"
-        :min="ROUNDS_MIN"
-        :max="ROUNDS_MAX"
-        :step="1"
+        :min="FIELD_RULE.rounds.min"
+        :max="FIELD_RULE.rounds.max"
+        :step="FIELD_RULE.rounds.step"
         :fallback="props.value.rounds"
         :model-value="props.value.rounds"
         @update:model-value="(v) => write({ rounds: Number(v) })"

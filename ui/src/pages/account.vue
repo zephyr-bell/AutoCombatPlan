@@ -12,7 +12,18 @@ import Row from "../ui/Row.vue";
 import Dialog from "../ui/Dialog.vue";
 import { request, type AccountReply, type CreateAccountReply, type InitReply } from "../channel";
 import { SHELL_KEY } from "../shell";
-import { registerSource, sourceOptions } from "../config";
+import {
+  FIELD_RULE,
+  PLAN_PREFERENCE,
+  UID_LEN,
+  clampField,
+  rangeLabel,
+  rangeValues,
+  registerSource,
+  shownDomain,
+  shownField,
+  sourceOptions
+} from "../config";
 import type {
   AccountCardFieldSpec,
   AccountCardKind,
@@ -102,15 +113,14 @@ const TEXT = {
     onLabel: "启用培养计划刷取",
     preferenceLabel: "刷取偏好",
     preferences: [
-      { value: "moderate", label: "适量刷取，依靠合成天赋收益补足材料" },
-      { value: "full", label: "充分刷取，直到满足培养计划需求" }
+      { value: PLAN_PREFERENCE.values[0], label: "适量刷取，依靠合成天赋收益补足材料" },
+      { value: PLAN_PREFERENCE.values[1], label: "充分刷取，直到满足培养计划需求" }
     ],
     width: 320,
     reserveLabel: "合成收益预留率（%）",
     reserveLabelWidth: 150,
     reserveWidth: 64,
-    reservePlaceholder: "0-20",
-    reserveHint: "仅「适量刷取」时生效"
+    reservePlaceholder: rangeLabel(FIELD_RULE.planReserve)
   },
   played: {
     prefix: "本轮已打：",
@@ -126,13 +136,13 @@ const TEXT = {
     nameDefault: "旅行者",
     uidLabel: "UID",
     uidPlaceholder: "填写游戏UID",
-    uidLength: 9,
+    uidLength: UID_LEN,
     hint: "保存后不可更改",
     width: 200,
     labelWidth: 62,
     err: {
       uidEmpty: "请填 UID",
-      uidShape: "UID 是 9 位数字",
+      uidShape: `UID 是 ${UID_LEN} 位数字`,
       uidTaken: (uid: string): string => `UID ${uid} 已存在`
     },
     buttons: { cancel: "取消", submit: "新建" }
@@ -342,7 +352,7 @@ const creating = ref(false);
 const draftName = ref(TEXT.newAccount.nameDefault);
 const draftUid = ref("");
 
-/** 只留数字并截到 9 位：UID 全数字，粘贴带空格或字母时直接剔掉 */
+/** 只留数字并截到 UID 位数：UID 全数字，粘贴带空格或字母时直接剔掉 */
 watch(draftUid, (v) => {
   const clean = v.replace(/\D/g, "").slice(0, TEXT.newAccount.uidLength);
   if (clean !== v) draftUid.value = clean;
@@ -591,8 +601,8 @@ function setFight(key: string, fight: FightSettings): void {
 }
 
 function setBoss(value: string | number): void {
-  const n = Number(value);
-  setActivity({ ...activity.value, boss: Number.isFinite(n) && n >= 1 && n <= 3 ? Math.trunc(n) : 1 });
+  const n = clampField(value, FIELD_RULE.boss);
+  if (n !== null) setActivity({ ...activity.value, boss: n });
 }
 
 function setActivityMaterials(on: boolean): void {
@@ -601,7 +611,7 @@ function setActivityMaterials(on: boolean): void {
 
 /** 场次下拉：全局配了 BOSS 名就写「2·名字」，没配就只显示数字 */
 const bossOptions = computed<FieldOption[]>(() =>
-  [1, 2, 3].map((n) => {
+  rangeValues(FIELD_RULE.boss).map((n) => {
     const name = String(bossNames.value[n - 1] ?? "").trim();
     return { value: String(n), label: name ? `${n}·${name}` : String(n) };
   })
@@ -626,10 +636,10 @@ function setSalvage(on: boolean): void {
   setOther({ ...other.value, salvage: on });
 }
 
-/** 星级收在 1-4；手打的越界值当场夹回来 */
+/** 星级手打的越界值当场夹回来 */
 function setStar(value: string | number): void {
-  const n = Number(value);
-  setOther({ ...other.value, maxStar: Number.isFinite(n) ? Math.min(4, Math.max(1, Math.trunc(n))) : 4 });
+  const n = clampField(value, FIELD_RULE.maxStar);
+  if (n !== null) setOther({ ...other.value, maxStar: n });
 }
 
 function setNotice(on: boolean): void {
@@ -641,6 +651,11 @@ const planValue = computed<PlanState>(() => planOf(cfg.value ?? undefined));
 
 function setPlan(patch: Partial<PlanState>): void {
   setCfg({ plan: { ...planValue.value, ...patch } });
+}
+
+function setReserve(value: string | number): void {
+  const n = clampField(value, FIELD_RULE.planReserve);
+  if (n !== null) setPlan({ reservePercent: n });
 }
 
 // =====  战斗设置弹窗  =====
@@ -816,13 +831,13 @@ function materialsOfCards(cards: AccountCardSeed[]): PriorityItem[] {
   return out;
 }
 
-/** 账号里的 `plan` → 界面状态：缺字段按不启用，偏好认不出就退回「适量刷取」 */
+/** 账号里的 `plan` → 界面状态：缺字段或非法值按规则展示缺省 */
 function planOf(a: AccountConfig | undefined): PlanState {
   const p = a?.plan ?? {};
   return {
     on: p.on === true,
-    preference: p.preference === "full" ? "full" : "moderate",
-    reservePercent: p.reservePercent
+    preference: shownDomain(p.preference, PLAN_PREFERENCE),
+    reservePercent: shownField(p.reservePercent, FIELD_RULE.planReserve)
   };
 }
 
@@ -846,7 +861,7 @@ function playedText(items: RotationItem[] | null, domains: CardDomain[]): string
   return `${TEXT.played.prefix}${items.map((item) => `【${playedName(item, domains)}】`).join("")}${TEXT.played.suffix}`;
 }
 
-/** 活动日安排的空状态：三张卡都是空框、没有战斗设置，幽境默认第 1 场、不取材料 */
+/** 活动日安排的空状态：三张卡都是空框、没有战斗设置，幽境与取材料按展示缺省 */
 function blankActivity(): ActivityState {
   return {
     cards: {
@@ -855,12 +870,12 @@ function blankActivity(): ActivityState {
       bless: { kind: "BlessDomain", country: "", domain: "", material: "" }
     },
     fights: { leyline: {}, material: {}, bless: {} },
-    boss: 1,
+    boss: FIELD_RULE.boss.fallback,
     materials: false
   };
 }
 
-/** 账号里的活动日四段 → 界面状态：缺的段落用空卡补上；幽境场次越界就退回第 1 场 */
+/** 账号里的活动日四段 → 界面状态：缺的段落用空卡补上；幽境场次按规则取展示值 */
 function activityOfAccount(a: AccountConfig): ActivityState {
   const out = blankActivity();
   const text = (v: unknown): string => String(v ?? "").trim();
@@ -876,8 +891,7 @@ function activityOfAccount(a: AccountConfig): ActivityState {
 
   out.fights = { leyline: fightOf(l.fight), material: fightOf(m.fight), bless: fightOf(art.fight) };
 
-  const boss = Number(a.stygian?.boss);
-  out.boss = Number.isFinite(boss) && boss >= 1 && boss <= 3 ? boss : 1;
+  out.boss = shownField(a.stygian?.boss, FIELD_RULE.boss);
   out.materials = a.stygian?.materials === true;
   return out;
 }
@@ -905,13 +919,13 @@ function activityToJson(state: ActivityState): Record<string, unknown> {
   };
 }
 
-/** 「其他」段的空状态：备选副本空卡、分解关、星级上限 4、不发通知 */
+/** 「其他」段的空状态：备选副本空卡、分解关、星级上限按展示缺省、不发通知 */
 function blankOther(): OtherState {
   return {
     card: { kind: "BlessDomain", country: "", domain: "", material: "" },
     fight: {},
     salvage: false,
-    maxStar: 4,
+    maxStar: FIELD_RULE.maxStar.fallback,
     notice: false
   };
 }
@@ -928,8 +942,7 @@ function otherOfAccount(a: AccountConfig): OtherState {
 
   // 只有明确写了 on: true 才算开：分解不可逆，缺字段、老文件都按不开
   out.salvage = a.salvage?.on === true;
-  const star = Number(a.salvage?.maxStar);
-  out.maxStar = Number.isFinite(star) && star >= 1 && star <= 4 ? Math.trunc(star) : 4;
+  out.maxStar = shownField(a.salvage?.maxStar, FIELD_RULE.maxStar);
   out.notice = a.resinAfterRun === true;
   return out;
 }
@@ -937,11 +950,10 @@ function otherOfAccount(a: AccountConfig): OtherState {
 /** 界面状态 → 账号里的三个键：`fallback`（没选秘境就整段不写）、`salvage`、`resinAfterRun` */
 function otherToJson(state: OtherState): Record<string, unknown> {
   const text = (v: unknown): string => String(v ?? "").trim();
-  const star = Number(state.maxStar);
   const out: Record<string, unknown> = {
     salvage: {
       on: state.salvage === true,
-      maxStar: Number.isFinite(star) && star >= 1 && star <= 4 ? Math.trunc(star) : 4
+      maxStar: state.maxStar
     },
     resinAfterRun: state.notice === true
   };
@@ -1119,17 +1131,15 @@ function bossNamesOf(global: GlobalConfig, key: string): string[] {
           <Cell
             type="number"
             align="center"
-            :model-value="planValue.reservePercent ?? null"
+            :model-value="planValue.reservePercent"
             :label="TEXT.plan.reserveLabel"
             :label-width="TEXT.plan.reserveLabelWidth"
-            :min="0"
-            :max="20"
-            :step="1"
+            :min="FIELD_RULE.planReserve.min"
+            :max="FIELD_RULE.planReserve.max"
+            :step="FIELD_RULE.planReserve.step"
             :width="TEXT.plan.reserveWidth"
             :placeholder="TEXT.plan.reservePlaceholder"
-            :disabled="planValue.preference === 'full'"
-            :title="TEXT.plan.reserveHint"
-            @update:model-value="(v) => setPlan({ reservePercent: Number(v) })"
+            @update:model-value="setReserve"
           />
         </div>
 
@@ -1286,8 +1296,8 @@ function bossNamesOf(global: GlobalConfig, key: string): string[] {
           align="center"
           :model-value="other.maxStar"
           :label="TEXT.other.salvageStar"
-          :min="1"
-          :max="4"
+          :min="FIELD_RULE.maxStar.min"
+          :max="FIELD_RULE.maxStar.max"
           :width="TEXT.other.starWidth"
           :placeholder="TEXT.other.starPlaceholder"
           @update:model-value="setStar"

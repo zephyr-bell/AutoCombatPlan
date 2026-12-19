@@ -8,6 +8,7 @@ import { computed, inject, onMounted, reactive, ref, shallowRef } from "vue";
 import Stage from "../ui/Stage.vue";
 import { request, type DatabaseReply } from "../channel";
 import { SHELL_KEY } from "../shell";
+import { GROUP_KEYS } from "../config";
 import type { DatabaseConfig, DatabaseOptions, Domain, DomainType, GroupKey } from "../config";
 
 // =====  这一页的字与宽度  =====
@@ -66,11 +67,8 @@ const TYPES: Array<{ type: DomainType; name: string; material: boolean }> = [
   { type: "BlessDomain", name: "祝圣秘境", material: false }
 ];
 
-const GROUPS: Array<{ g: GroupKey; head: string }> = [
-  { g: "1", head: "周一 / 周四" },
-  { g: "2", head: "周二 / 周五" },
-  { g: "3", head: "周三 / 周六" }
-];
+const GROUP_HEADS = ["周一 / 周四", "周二 / 周五", "周三 / 周六"];
+const GROUPS: Array<{ g: GroupKey; head: string }> = GROUP_KEYS.map((g, i) => ({ g, head: GROUP_HEADS[i] }));
 
 // =====  读存与脏标记  =====
 const injected = inject(SHELL_KEY);
@@ -325,9 +323,6 @@ function groupId(index: number, key: GroupKey): string {
 }
 
 // =====  校验与折算  =====
-/** 组号的固定遍历顺序 */
-const GROUP_KEYS: GroupKey[] = ["1", "2", "3"];
-
 /** 材料本三组的冲突：材料不属于本产出，或同一份材料占了两组 */
 function groupError(d: Domain): string {
   const groups = d.groups;
