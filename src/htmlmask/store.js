@@ -128,7 +128,7 @@ function readName(uid) {
 }
 
 /**
- * 新建账号：只写 `{ uid, name }`。
+ * 新建账号：写 `{ uid, name, plan }`，计划初值默认关闭、适量刷取、预留率 10%。
  * @//param/{string} uid 9 位纯数字 UID
  * @//param/{string} name 昵称
  * @//returns/{{path: string, account: {uid: string, name: string}}}
@@ -138,7 +138,11 @@ export function createAccount(uid, name) {
   if (!new RegExp(`^\\d{${UID_LEN}}$`).test(id)) throw new Error(`UID 要 ${UID_LEN} 位数字：${uid}`);
   if (accountExists(id)) throw new Error(`账号 ${id} 已存在`);
   const nickname = String(name || "").trim();
-  const path = writeJson(`${CONFIG_DIR}/${id}.json`, { uid: id, name: nickname });
+  const path = writeJson(`${CONFIG_DIR}/${id}.json`, {
+    uid: id,
+    name: nickname,
+    plan: { on: false, preference: "moderate", reservePercent: 10 }
+  });
   return { path, account: { uid: id, name: nickname } };
 }
 
@@ -156,7 +160,7 @@ function accountExists(uid) {
  * @//param/{object[]} [materials] 角色养成材料数组，`kind` 只到 talent / weapon（每条可带 `fight`）
  * @//param/{object} [activity] `{ leyline, material, artifact, stygian }` 四段（前三段可带 `fight`）
  * @//param/{object} [other] `{ fallback?, salvage: { on, maxStar }, resinAfterRun }`；备选副本没选秘境时不带 `fallback`
- * @//param/{object} [plan] `{ on, preference, reservePercent? }`，培养计划刷取；偏好只认 `moderate` / `full`，预留率未填不写
+ * @//param/{object} [plan] `{ on, preference, reservePercent }`，培养计划刷取；偏好只认 `moderate` / `full`
  * @//returns/{string} 写入的路径
  */
 export function saveAccount(uid, teams, rotation, materials, activity, other, plan) {
@@ -283,17 +287,16 @@ function salvageOf(v) {
 }
 
 /**
- * 培养计划刷取：开关取布尔，偏好只认 `moderate` / `full`，预留率未填不写。
- * @//param/{object} [v] `{ on, preference, reservePercent? }`
- * @//returns/{{on: boolean, preference: "moderate"|"full", reservePercent?: number}}
+ * 培养计划刷取：开关取布尔，偏好只认 `moderate` / `full`。
+ * @//param/{object} [v] `{ on, preference, reservePercent }`
+ * @//returns/{{on: boolean, preference: "moderate"|"full", reservePercent: number}}
  */
 function planOf(v) {
-  const plan = {
-    on: !!(v && v.on === true),
-    preference: v && v.preference === "full" ? "full" : "moderate"
+  return {
+    on: v.on === true,
+    preference: v.preference === "full" ? "full" : "moderate",
+    reservePercent: v.reservePercent
   };
-  if (v && v.reservePercent != null) plan.reservePercent = v.reservePercent;
-  return plan;
 }
 
 // =====  轮换状态  =====
