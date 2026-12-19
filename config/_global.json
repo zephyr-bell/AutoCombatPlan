@@ -1,5 +1,5 @@
 {
-  "activeVersion": "7.2",
+  "activeVersion": "7.3",
   "versions": {
     "7.2": {
       "periods": [
@@ -147,9 +147,9 @@
           }
         ],
         "bosses": {
-          "first": "",
-          "second": "",
-          "third": ""
+          "first": "嵌合海盘兽",
+          "second": "游雪的护刃",
+          "third": "历经百战的凛狼"
         }
       },
       "open": {

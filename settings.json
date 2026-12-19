@@ -13,7 +13,7 @@
   {
     "name": "uid",
     "type": "select",
-    "label": "账号 UID（账号配置文件名，脚本只按它定位）",
+    "label": "账号 UID（仅用作标识）",
     "options": [],
     "default": ""
   }
